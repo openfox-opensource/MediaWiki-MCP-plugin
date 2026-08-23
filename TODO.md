@@ -8,13 +8,18 @@ each phase's exit criteria gate the next.
 See [`phase0/README.md`](phase0/README.md) for deploy/test/cleanup steps for
 each item below.
 
-- [ ] Deploy `phase0/probe.php` to the docroot and confirm a JSON POST
-      round-trips through 20i's ModSecurity WAF
-- [ ] Record actual `max_execution_time`, `memory_limit`, `post_max_size`
+- [x] Deploy `phase0/probe.php` to the docroot and confirm a JSON POST
+      round-trips through 20i's ModSecurity WAF — **confirmed 2026-08-23**:
+      `200 OK`, body echoed intact, not blocked. **Phase 1 is a go.**
+- [x] Record actual `max_execution_time`, `memory_limit`, `post_max_size`
       (from `probe.php`'s response) here and in `PLAN.md`'s constraints table
-- [ ] Deploy `phase0/.well-known/test.json` and confirm it's served from
-      the docroot
+      — `max_execution_time=300s`, `memory_limit=128M`, `post_max_size=128M`,
+      `upload_max_filesize=128M`
+- [x] Deploy `phase0/.well-known/test.json` and confirm it's served from
+      the docroot — **confirmed 2026-08-23**: `200 OK`, content intact
 - [ ] Confirm `php maintenance/update.php` can be run (SSH or scheduled task)
+- [ ] **Delete `probe.php` and `.well-known/test.json` from the live
+      docroot** now that results are recorded — `probe.php` has no auth
 - [x] Confirm whether Composer is available on the host — confirmed available
       over SSH. **Known caveat:** web-served PHP (PHP-FPM) can run under a
       different `PATH`/environment than an SSH shell, so SSH-confirmed

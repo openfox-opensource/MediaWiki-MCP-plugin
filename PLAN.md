@@ -27,11 +27,12 @@ mandatory, since 20i does not permit daemons.
 | No Node.js on 20i shared hosting | Yes — 20i docs | ProfessionalWiki server cannot be hosted here. |
 | No long-running daemons on 20i shared | Yes — 20i docs | No ReactPHP/Swoole/Amp. Request-scoped PHP only. |
 | MediaWiki 1.43 buffers REST responses before emission | Yes | **No SSE.** Single JSON response per POST. |
-| ModSecurity WAF in front of the site | Yes — 20i docs | JSON POSTs to an unusual path may 403. **Probe first.** |
-| `max_execution_time` capped on shared plans | Not for 20i specifically | Assume ~30–60 s. Every tool must be fast. |
-| Claude request timeout ≈ 60 s to first byte | Yes | Same conclusion. Paginate aggressively. |
+| ModSecurity WAF in front of the site | **Yes — probed 2026-08-23.** A JSON-RPC-shaped POST to `probe.php` in the docroot returned `200` with the body echoed intact; not blocked. | No WAF whitelist needed. Phase 1 unblocked. |
+| `max_execution_time` capped on shared plans | **Yes — probed 2026-08-23: `300s`.** `memory_limit=128M`, `post_max_size=128M`, `upload_max_filesize=128M`. More generous than assumed. | Still keep every tool fast and paginated — the client-side ~60s ceiling below is the binding constraint, not this. |
+| Claude request timeout ≈ 60 s to first byte | Yes | Paginate aggressively; this is now the tighter of the two limits. |
 | Composer availability on the host | Yes, over SSH — web-PHP (PHP-FPM) may run under a different `PATH`, so this doesn't guarantee `exec()` from a web request could reach it | Ship the extension dependency-free so it doesn't matter either way. |
 | Wiki content is publicly readable | Yes — verified anonymously | Read-only tools leak nothing new. Auth deferrable. |
+| Site is fronted by a CDN (StackCDN) | Yes — probed 2026-08-23, `x-provided-by: StackCDN`, `x-cdn-cache-status: MISS` | The CDN passed the POST and its `Cache-Control: no-store` response header through untouched. Section 4's "send `no-store` on every MCP response" requirement is confirmed sufficient — no extra CDN-bypass config needed. |
 
 ### On upgrading MediaWiki
 
@@ -212,6 +213,8 @@ Before writing a line of extension code, prove the host will cooperate.
 5. Confirm whether Composer is available. If not, dev tooling runs locally only.
 
 **Exit criteria:** JSON POST round-trips through the WAF; limits documented.
+**Met 2026-08-23** for items 1–3 and 5 (WAF pass-through, limits, `.well-known/`,
+Composer). Item 4 (`maintenance/update.php`) still open.
 
 ### Phase 1 — Read-only MCP endpoint, no auth (the useful milestone)
 
