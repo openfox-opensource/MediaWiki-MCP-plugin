@@ -1,0 +1,4 @@
+{
+	"phase0_probe": true,
+	"note": "Throwaway file confirming 20i serves /.well-known/ from the docroot, needed for Phase 3 OAuth discovery metadata. Delete once confirmed."
+}

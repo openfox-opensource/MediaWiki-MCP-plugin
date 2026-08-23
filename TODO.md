@@ -5,10 +5,15 @@ each phase's exit criteria gate the next.
 
 ## Phase 0 — Host reality check
 
-- [ ] Drop a throwaway `probe.php` in the docroot and confirm a JSON POST
+See [`phase0/README.md`](phase0/README.md) for deploy/test/cleanup steps for
+each item below.
+
+- [ ] Deploy `phase0/probe.php` to the docroot and confirm a JSON POST
       round-trips through 20i's ModSecurity WAF
 - [ ] Record actual `max_execution_time`, `memory_limit`, `post_max_size`
-- [ ] Confirm `/.well-known/test.json` is served from the docroot
+      (from `probe.php`'s response) here and in `PLAN.md`'s constraints table
+- [ ] Deploy `phase0/.well-known/test.json` and confirm it's served from
+      the docroot
 - [ ] Confirm `php maintenance/update.php` can be run (SSH or scheduled task)
 - [ ] Confirm whether Composer is available on the host
 
