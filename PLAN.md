@@ -30,7 +30,7 @@ mandatory, since 20i does not permit daemons.
 | ModSecurity WAF in front of the site | Yes — 20i docs | JSON POSTs to an unusual path may 403. **Probe first.** |
 | `max_execution_time` capped on shared plans | Not for 20i specifically | Assume ~30–60 s. Every tool must be fast. |
 | Claude request timeout ≈ 60 s to first byte | Yes | Same conclusion. Paginate aggressively. |
-| Composer availability on the host | **Unknown** | Ship the extension dependency-free so it doesn't matter. |
+| Composer availability on the host | Yes, over SSH — web-PHP (PHP-FPM) may run under a different `PATH`, so this doesn't guarantee `exec()` from a web request could reach it | Ship the extension dependency-free so it doesn't matter either way. |
 | Wiki content is publicly readable | Yes — verified anonymously | Read-only tools leak nothing new. Auth deferrable. |
 
 ### On upgrading MediaWiki

@@ -15,7 +15,13 @@ each item below.
 - [ ] Deploy `phase0/.well-known/test.json` and confirm it's served from
       the docroot
 - [ ] Confirm `php maintenance/update.php` can be run (SSH or scheduled task)
-- [ ] Confirm whether Composer is available on the host
+- [x] Confirm whether Composer is available on the host — confirmed available
+      over SSH. **Known caveat:** web-served PHP (PHP-FPM) can run under a
+      different `PATH`/environment than an SSH shell, so SSH-confirmed
+      Composer does not guarantee `exec()`/`system()` from a web request
+      could reach it. Doesn't block anything here — per `AGENTS.md`, Composer
+      is dev-tooling only and is never invoked at runtime by the extension
+      or from a web-served script.
 
 ## Phase 1 — Read-only MCP endpoint, no auth
 
