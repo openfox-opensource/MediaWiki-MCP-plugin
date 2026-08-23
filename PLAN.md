@@ -214,7 +214,10 @@ Before writing a line of extension code, prove the host will cooperate.
 
 **Exit criteria:** JSON POST round-trips through the WAF; limits documented.
 **Met 2026-08-23** for items 1–3 and 5 (WAF pass-through, limits, `.well-known/`,
-Composer). Item 4 (`maintenance/update.php`) still open.
+Composer). Item 4 (`maintenance/update.php`) assumed OK — other extensions
+have been installed on this host before, which requires it to work — but
+not independently re-verified this session. Re-check it actually runs
+before deploying Extension:Mcp; see `TODO.md`'s Deployment checklist.
 
 ### Phase 1 — Read-only MCP endpoint, no auth (the useful milestone)
 

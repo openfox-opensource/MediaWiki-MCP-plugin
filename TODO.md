@@ -17,7 +17,12 @@ each item below.
       `upload_max_filesize=128M`
 - [x] Deploy `phase0/.well-known/test.json` and confirm it's served from
       the docroot — **confirmed 2026-08-23**: `200 OK`, content intact
-- [ ] Confirm `php maintenance/update.php` can be run (SSH or scheduled task)
+- [x] Confirm `php maintenance/update.php` can be run (SSH or scheduled task)
+      — **assumed OK**: other extensions have been installed on this host
+      before, which requires it to work. Not independently re-verified this
+      session. ⚠️ **Re-check it actually runs before deploying Extension:Mcp**
+      (`extension.json` schema changes need it) — see
+      [Deployment](#deployment) below.
 - [ ] **Delete `probe.php` and `.well-known/test.json` from the live
       docroot** now that results are recorded — `probe.php` has no auth
 - [x] Confirm whether Composer is available on the host — confirmed available
@@ -77,7 +82,25 @@ each item below.
 
 ## Open questions (settle before Phase 1)
 
-- [ ] Does 20i's WAF pass JSON-RPC POST bodies to `/rest.php/mcp/v0`?
+- [x] Does 20i's WAF pass JSON-RPC POST bodies to `/rest.php/mcp/v0`?
+      — Probed against `probe.php` in the docroot (not the real route yet,
+      since that doesn't exist until Phase 1 code lands); passed cleanly.
+      Re-confirm against the actual `/rest.php/mcp/v0` route once it's
+      registered, in case the WAF treats `rest.php` differently.
 - [ ] Is the request-headers beta available on the Claude plan in use?
 - [ ] Restrict the endpoint to content namespaces, or allowlist in config?
 - [ ] Per-user attribution for edits, or a single service identity?
+
+## Deployment
+
+Pre-deploy checklist, run before shipping any change that lands on the live
+host (not just the first deploy):
+
+- [ ] **Re-verify `php maintenance/update.php` actually runs** on this host
+      before deploying Extension:Mcp. Currently only assumed OK, on the
+      basis that prior extensions required it — see Phase 0 above. This
+      extension changes `extension.json`'s schema (routes, config), which
+      needs `update.php` to register.
+- [ ] Confirm `phase0/probe.php` and `phase0/.well-known/test.json` have
+      been deleted from the live docroot (flagged in Phase 0 above; not yet
+      confirmed done).
