@@ -1,0 +1,169 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\Mcp\Rest;
+
+use Config;
+use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
+use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
+use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
+use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
+use MediaWiki\Extension\Mcp\Tools\GetPageTool;
+use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
+use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
+use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
+use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Rest\Handler;
+use MediaWiki\Rest\HttpException;
+use MediaWiki\Rest\Response;
+use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Title\TitleFactory;
+use SearchEngineFactory;
+
+/**
+ * The MCP Streamable HTTP endpoint: POST /mcp/v0. One JSON-RPC request in,
+ * one JSON-RPC response out — see AGENTS.md's hard constraints. GET on this
+ * path is handled automatically by MediaWiki's REST router, which returns
+ * 405 when a path has routes registered for other methods but not the one
+ * requested.
+ */
+final class McpPostHandler extends Handler {
+
+	/** Safety cap on request bodies, well under the host's post_max_size. */
+	private const MAX_BODY_BYTES = 262144;
+
+	private RevisionLookup $revisionLookup;
+	private SearchEngineFactory $searchEngineFactory;
+	private TitleFactory $titleFactory;
+	private Config $config;
+
+	public function __construct(
+		RevisionLookup $revisionLookup,
+		SearchEngineFactory $searchEngineFactory,
+		TitleFactory $titleFactory,
+		Config $config
+	) {
+		$this->revisionLookup = $revisionLookup;
+		$this->searchEngineFactory = $searchEngineFactory;
+		$this->titleFactory = $titleFactory;
+		$this->config = $config;
+	}
+
+	public function needsReadAccess(): bool {
+		// The endpoint itself is public (Route A, see PLAN.md); each tool
+		// checks the requesting Authority's permissions on the specific
+		// page(s) it touches.
+		return false;
+	}
+
+	public function getSupportedRequestTypes(): array {
+		return [ 'application/json' ];
+	}
+
+	/**
+	 * MediaWiki parses application/json bodies before execute() runs, which
+	 * mangles polymorphic JSON-RPC payloads (see AGENTS.md). Disable that
+	 * and read the raw body ourselves below.
+	 */
+	public function parseBodyData( $contentType ) {
+		return null;
+	}
+
+	public function execute() {
+		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
+		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
+			throw new HttpException( 'Origin not allowed', 403 );
+		}
+
+		// Absent means assume 2025-03-26; unsupported throws 400. Kept as
+		// the one place protocol-version behaviour lives (AGENTS.md).
+		$protocolVersion = ProtocolVersion::negotiate(
+			$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
+		);
+
+		$rawBody = $this->getRequest()->getBody()->getContents();
+		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
+			throw new HttpException( 'Request body too large', 413 );
+		}
+
+		try {
+			$decoded = $this->decodeBody( $rawBody );
+		} catch ( RpcException $e ) {
+			return $this->rpcErrorResponse( $e, null );
+		}
+
+		$id = $decoded['id'] ?? null;
+
+		try {
+			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
+			$result = $dispatcher->dispatch( $decoded, $this->getAuthority() );
+		} catch ( RpcException $e ) {
+			return $this->rpcErrorResponse( $e, $id );
+		}
+
+		if ( $result === null ) {
+			// Notification, or a response/notification sent by the client.
+			$response = $this->getResponseFactory()->create();
+			$response->setStatus( 202 );
+			$response->setHeader( 'Cache-Control', 'no-store' );
+			return $response;
+		}
+
+		$response = $this->getResponseFactory()->createJson( [ 'jsonrpc' => '2.0' ] + $result );
+		$response->setHeader( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	private function rpcErrorResponse( RpcException $e, mixed $id ): Response {
+		$response = $this->getResponseFactory()->createJson(
+			[ 'jsonrpc' => '2.0' ] + $e->toResponseArray( $id )
+		);
+		$response->setHeader( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	private function decodeBody( string $rawBody ): array {
+		if ( $rawBody === '' ) {
+			throw new RpcException( ErrorCode::PARSE_ERROR, 'Empty request body' );
+		}
+
+		$decoded = json_decode( $rawBody, true );
+		if ( json_last_error() !== JSON_ERROR_NONE ) {
+			throw new RpcException( ErrorCode::PARSE_ERROR, 'Parse error: ' . json_last_error_msg() );
+		}
+
+		// json_decode(..., true) can't tell a JSON object from a JSON array
+		// once both decode to a PHP array — `{}` and `[]` are indistinguishable
+		// via array_is_list(). Check the top-level shape without the assoc
+		// flag instead, so an empty object isn't misclassified as a batch.
+		if ( is_array( json_decode( $rawBody ) ) ) {
+			// Batching was removed in MCP 2025-06-18 (see PLAN.md §4).
+			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Batch requests are not supported' );
+		}
+
+		if ( !is_array( $decoded ) ) {
+			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Request body must be a JSON object' );
+		}
+
+		return $decoded;
+	}
+
+	private function isAllowedOrigin( string $origin ): bool {
+		$allowlist = $this->config->get( 'McpAllowedOrigins' );
+		return is_array( $allowlist ) && in_array( $origin, $allowlist, true );
+	}
+
+	private function buildToolRegistry(): ToolRegistry {
+		$registry = new ToolRegistry();
+		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
+		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
+		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
+		$registry->register( new GetCategoryMembersTool( $this->titleFactory ) );
+		return $registry;
+	}
+}

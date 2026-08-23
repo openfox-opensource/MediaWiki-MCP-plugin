@@ -35,25 +35,41 @@ each item below.
 
 ## Phase 1 — Read-only MCP endpoint, no auth
 
-- [ ] Extension skeleton (`extension.json`, autoloading, i18n) — done
-- [ ] JSON-RPC dispatcher (`includes/Protocol/`)
-- [ ] `McpPostHandler` (`includes/Rest/`) — POST only, GET → 405
-- [ ] `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`
-- [ ] Tools: `get-page`, `search-page`, `search-page-by-prefix`,
+- [x] Extension skeleton (`extension.json`, autoloading, i18n) — done
+- [x] JSON-RPC dispatcher (`includes/Protocol/`) — `Dispatcher`, `ErrorCode`,
+      `RpcException`, `ProtocolVersion`, and `Methods/{Initialize,ToolsList,
+      ToolsCall}Method`
+- [x] `McpPostHandler` (`includes/Rest/`) — POST only; GET → 405 is handled
+      automatically by MediaWiki's REST router (only a POST route is
+      registered for `/mcp/v0`)
+- [x] `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`
+- [x] Tools: `get-page`, `search-page`, `search-page-by-prefix`,
       `get-page-history`, `get-revision`, `get-category-members`
-- [ ] Register route at `/mcp/v0`
-- [ ] `npx @modelcontextprotocol/inspector --cli <url> --method tools/list` passes
+- [x] Register route at `/mcp/v0`
+- [ ] Run `php maintenance/update.php` on the host to register the route,
+      then `npx @modelcontextprotocol/inspector --cli <url> --method
+      tools/list` from a dev machine — **not yet run against a live
+      MediaWiki install.** The code hasn't been integration-tested against
+      real MediaWikiServices (no MediaWiki core checkout in this repo to
+      test against — see AGENTS.md's Testing section); double-check
+      `SearchEngineFactory`, `Category`, and `Content::getSection()` API
+      usage against the actual 1.43 core source during that first real run.
 - [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
       Claude mobile app
 - [ ] Every tool returns well under 10 seconds
+- [x] Origin allowlist (`$wgMcpAllowedOrigins`, default empty — any present
+      Origin is rejected, absent Origin always allowed) — pulled forward
+      from Phase 2 since it's a required protocol/security rule, not
+      hardening; struck from the Phase 2 list below
 
 ## Phase 2 — Hardening
 
 - [ ] Rate limiting
 - [ ] Response-size caps and pagination
 - [ ] Structured logging to a dedicated channel
-- [ ] `Cache-Control: no-store` on all MCP responses
-- [ ] Origin allowlist (no `Origin` → allow; present + unrecognised → 403)
+- [x] ~~`Cache-Control: no-store` on all MCP responses~~ — done in Phase 1
+- [x] ~~Origin allowlist (no `Origin` → allow; present + unrecognised → 403)~~
+      — done in Phase 1, see above
 - [ ] i18n messages for all user-facing strings
 - [ ] phpcs clean (`composer test`)
 - [ ] PHPUnit coverage of the dispatcher's error paths (`-32700`, `-32600`,

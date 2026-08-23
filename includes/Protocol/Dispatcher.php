@@ -1,0 +1,95 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\Mcp\Protocol;
+
+use MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsCallMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod;
+use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Permissions\Authority;
+
+/**
+ * Routes one already-decoded JSON-RPC envelope to a method handler.
+ * Does not touch the raw request body or HTTP concerns — see
+ * Rest\McpPostHandler for body decoding, headers, and status codes.
+ */
+final class Dispatcher {
+
+	private ToolRegistry $toolRegistry;
+	private string $negotiatedProtocolVersion;
+
+	public function __construct( ToolRegistry $toolRegistry, string $negotiatedProtocolVersion ) {
+		$this->toolRegistry = $toolRegistry;
+		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
+	}
+
+	/**
+	 * @param array $decoded The decoded JSON-RPC request object (never a batch array — the caller rejects those).
+	 * @param Authority $authority The requesting user.
+	 * @return array|null The response payload, minus the "jsonrpc" key
+	 *   (i.e. ['id' => ..., 'result' => ...]), or null if this envelope
+	 *   needs only a 202 Accepted with no body — a notification, or a
+	 *   response/notification sent *by* the client.
+	 * @throws RpcException on a malformed envelope, unknown method, or
+	 *   invalid params.
+	 */
+	public function dispatch( array $decoded, Authority $authority ): ?array {
+		if ( ( $decoded['jsonrpc'] ?? null ) !== '2.0' ) {
+			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Missing or invalid "jsonrpc" version' );
+		}
+
+		if ( !array_key_exists( 'method', $decoded ) ) {
+			// No "method" means this is a response or notification sent *by*
+			// the client, not a request to us. We never send server-initiated
+			// requests, so there's nothing to correlate it to — acknowledge
+			// with 202 and do nothing.
+			return null;
+		}
+
+		$method = $decoded['method'];
+		if ( !is_string( $method ) || $method === '' ) {
+			throw new RpcException( ErrorCode::INVALID_REQUEST, '"method" must be a non-empty string' );
+		}
+
+		$params = $decoded['params'] ?? [];
+		if ( !is_array( $params ) ) {
+			throw new RpcException( ErrorCode::INVALID_PARAMS, '"params" must be an object or array' );
+		}
+
+		// A request carries an "id" key (even if its value is null); a
+		// notification omits the key entirely.
+		$isNotification = !array_key_exists( 'id', $decoded );
+
+		$result = $this->call( $method, $params, $authority );
+
+		if ( $isNotification ) {
+			return null;
+		}
+
+		return [
+			'id' => $decoded['id'],
+			'result' => $result,
+		];
+	}
+
+	private function call( string $method, array $params, Authority $authority ): array {
+		switch ( $method ) {
+			case 'initialize':
+				return ( new InitializeMethod( $this->negotiatedProtocolVersion ) )->handle( $params, $authority );
+			case 'notifications/initialized':
+				// No-op: acknowledged, but for a notification the caller
+				// discards this result anyway (see $isNotification above).
+				return [];
+			case 'ping':
+				return [];
+			case 'tools/list':
+				return ( new ToolsListMethod( $this->toolRegistry ) )->handle( $params, $authority );
+			case 'tools/call':
+				return ( new ToolsCallMethod( $this->toolRegistry ) )->handle( $params, $authority );
+			default:
+				throw new RpcException( ErrorCode::METHOD_NOT_FOUND, "Method not found: $method" );
+		}
+	}
+}
