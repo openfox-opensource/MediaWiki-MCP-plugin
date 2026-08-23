@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"EvoGamer"
+		]
+	},
+	"mcp-desc": "Serves a Model Context Protocol (MCP) Streamable HTTP endpoint in-process"
+}

@@ -1,0 +1,34 @@
+{
+	"name": "evogamer/mediawiki-mcp-plugin",
+	"description": "MediaWiki extension serving a Model Context Protocol (MCP) Streamable HTTP endpoint in-process.",
+	"type": "mediawiki-extension",
+	"license": "BSD-3-Clause",
+	"require": {
+		"php": ">=8.1"
+	},
+	"require-dev": {
+		"mediawiki/mediawiki-codesniffer": "^45.0",
+		"mediawiki/minus-x": "^1.1",
+		"php-parallel-lint/php-console-highlighter": "^1.0.0",
+		"php-parallel-lint/php-parallel-lint": "^1.4.0"
+	},
+	"scripts": {
+		"test": [
+			"parallel-lint . --exclude vendor --exclude node_modules",
+			"minus-x check .",
+			"phpcs -sp"
+		],
+		"fix": [
+			"minus-x fix .",
+			"phpcbf"
+		],
+		"phpunit": [
+			"echo 'Run from MediaWiki core: php tests/phpunit/phpunit.php --group Mcp'"
+		]
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		}
+	}
+}

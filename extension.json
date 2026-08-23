@@ -1,0 +1,24 @@
+{
+	"name": "Mcp",
+	"author": [
+		"EvoGamer"
+	],
+	"url": "https://github.com/EvoGamer/MediaWiki-MCP-plugin",
+	"descriptionmsg": "mcp-desc",
+	"license-name": "BSD-3-Clause",
+	"type": "other",
+	"requires": {
+		"MediaWiki": ">= 1.43.0"
+	},
+	"AutoloadNamespaces": {
+		"MediaWiki\\Extension\\Mcp\\": "includes/"
+	},
+	"MessagesDirs": {
+		"Mcp": [
+			"i18n"
+		]
+	},
+	"RestRoutes": [],
+	"config": {},
+	"manifest_version": 2
+}
