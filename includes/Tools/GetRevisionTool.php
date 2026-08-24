@@ -75,7 +75,12 @@ final class GetRevisionTool implements Tool {
 		}
 
 		$header = $title->getPrefixedText()
-			. " — revision $revisionId (" . $revision->getTimestamp() . ")\n\n";
+			. " — revision $revisionId ("
+			// Same fix as GetPageHistoryTool::describeRevision(): raw
+			// TS_MW (20260322184958) forces string surgery on consumers,
+			// ISO 8601 doesn't.
+			. wfTimestamp( TS_ISO_8601, $revision->getTimestamp() )
+			. ")\n\n";
 		if ( $truncated ) {
 			$header .= '[Content truncated to ' . self::MAX_BYTES . " bytes]\n\n";
 		}
