@@ -23,6 +23,7 @@ use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\TitleFactory;
 use SearchEngineFactory;
+use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 
 /**
@@ -42,19 +43,22 @@ final class McpPostHandler extends Handler {
 	private TitleFactory $titleFactory;
 	private Config $config;
 	private IConnectionProvider $connectionProvider;
+	private BagOStuff $rateLimitCache;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
 		SearchEngineFactory $searchEngineFactory,
 		TitleFactory $titleFactory,
 		Config $config,
-		IConnectionProvider $connectionProvider
+		IConnectionProvider $connectionProvider,
+		BagOStuff $rateLimitCache
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
 		$this->connectionProvider = $connectionProvider;
+		$this->rateLimitCache = $rateLimitCache;
 	}
 
 	public function needsReadAccess(): bool {
@@ -81,6 +85,11 @@ final class McpPostHandler extends Handler {
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
 			throw new HttpException( 'Origin not allowed', 403 );
+		}
+
+		$clientIp = $this->getSession()->getRequest()->getIP();
+		if ( $this->isRateLimited( $clientIp ) ) {
+			throw new HttpException( 'Too many requests', 429 );
 		}
 
 		$rawBody = $this->getRequest()->getBody()->getContents();
@@ -171,6 +180,17 @@ final class McpPostHandler extends Handler {
 	private function isAllowedOrigin( string $origin ): bool {
 		$allowlist = $this->config->get( 'McpAllowedOrigins' );
 		return is_array( $allowlist ) && in_array( $origin, $allowlist, true );
+	}
+
+	private function isRateLimited( string $ip ): bool {
+		$max = $this->config->get( 'McpRateLimit' );
+		if ( $max <= 0 ) {
+			return false;
+		}
+		$window = $this->config->get( 'McpRateLimitWindow' );
+		$key = $this->rateLimitCache->makeKey( 'mcp-ratelimit', $ip );
+		$count = $this->rateLimitCache->incrWithInit( $key, $window, 1, 1 );
+		return $count !== false && $count > $max;
 	}
 
 	private function buildToolRegistry(): ToolRegistry {

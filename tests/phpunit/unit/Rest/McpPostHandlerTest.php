@@ -1,0 +1,166 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\Mcp\Tests\Unit\Rest;
+
+use MediaWiki\Config\HashConfig;
+use MediaWiki\Extension\Mcp\Rest\McpPostHandler;
+use MediaWiki\Permissions\SimpleAuthority;
+use MediaWiki\Request\FauxRequest;
+use MediaWiki\Rest\HttpException;
+use MediaWiki\Rest\RequestData;
+use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
+use MediaWiki\User\UserIdentityValue;
+use MediaWikiUnitTestCase;
+use Wikimedia\ObjectCache\HashBagOStuff;
+use Wikimedia\Rdbms\IConnectionProvider;
+
+/**
+ * @covers \MediaWiki\Extension\Mcp\Rest\McpPostHandler
+ */
+class McpPostHandlerTest extends MediaWikiUnitTestCase {
+
+	use HandlerTestTrait;
+
+	private function newHandler( array $configOverrides = [], ?HashBagOStuff $cache = null ): McpPostHandler {
+		$config = new HashConfig( $configOverrides + [
+			'McpAllowedOrigins' => [],
+			'McpRateLimit' => 3,
+			'McpRateLimitWindow' => 60,
+		] );
+
+		return new McpPostHandler(
+			$this->createMock( \MediaWiki\Revision\RevisionLookup::class ),
+			$this->createMock( \SearchEngineFactory::class ),
+			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
+			$config,
+			$this->createMock( IConnectionProvider::class ),
+			$cache ?? new HashBagOStuff()
+		);
+	}
+
+	private function newRequest(): RequestData {
+		return new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+	}
+
+	private function newSessionFromIp( string $ip ) {
+		$fauxRequest = new FauxRequest();
+		$fauxRequest->setIP( $ip );
+
+		$session = $this->getSession( true );
+		$session->method( 'getRequest' )->willReturn( $fauxRequest );
+
+		return $session;
+	}
+
+	public function testRequestsUnderTheLimitSucceed(): void {
+		$cache = new HashBagOStuff();
+		$session = $this->newSessionFromIp( '10.0.0.1' );
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$response = $this->executeHandler(
+				$this->newHandler( [], $cache ),
+				$this->newRequest(),
+				[],
+				[],
+				[],
+				[],
+				$authority,
+				$session
+			);
+			$this->assertSame( 200, $response->getStatusCode() );
+		}
+	}
+
+	public function testExceedingTheLimitReturns429(): void {
+		$cache = new HashBagOStuff();
+		$session = $this->newSessionFromIp( '10.0.0.2' );
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->executeHandler(
+				$this->newHandler( [], $cache ),
+				$this->newRequest(),
+				[],
+				[],
+				[],
+				[],
+				$authority,
+				$session
+			);
+		}
+
+		// executeHandlerAndGetHttpException() doesn't accept a session/authority
+		// override, so the 4th call — which must reuse the same IP and cache as
+		// the first three to observe the trip — is made directly instead.
+		$this->expectException( HttpException::class );
+		$this->expectExceptionCode( 429 );
+		$this->executeHandler(
+			$this->newHandler( [], $cache ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$authority,
+			$session
+		);
+	}
+
+	public function testDifferentIpsAreLimitedIndependently(): void {
+		$cache = new HashBagOStuff();
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->executeHandler(
+				$this->newHandler( [], $cache ),
+				$this->newRequest(),
+				[],
+				[],
+				[],
+				[],
+				$authority,
+				$this->newSessionFromIp( '10.0.0.3' )
+			);
+		}
+
+		// A different IP, same cache, is unaffected by 10.0.0.3's usage.
+		$response = $this->executeHandler(
+			$this->newHandler( [], $cache ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$authority,
+			$this->newSessionFromIp( '10.0.0.4' )
+		);
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testZeroLimitDisablesRateLimiting(): void {
+		$cache = new HashBagOStuff();
+		$session = $this->newSessionFromIp( '10.0.0.5' );
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+
+		for ( $i = 0; $i < 10; $i++ ) {
+			$response = $this->executeHandler(
+				$this->newHandler( [ 'McpRateLimit' => 0 ], $cache ),
+				$this->newRequest(),
+				[],
+				[],
+				[],
+				[],
+				$authority,
+				$session
+			);
+			$this->assertSame( 200, $response->getStatusCode() );
+		}
+	}
+}
