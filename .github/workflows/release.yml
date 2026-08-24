@@ -23,15 +23,18 @@ jobs:
           cp -r extension.json includes i18n LICENSE README.md build/Mcp/
 
       - name: Create release zip
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           cd build
-          zip -r "../Mcp-${{ github.ref_name }}.zip" Mcp
+          zip -r "../Mcp-${TAG}.zip" Mcp
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            "Mcp-${{ github.ref_name }}.zip" \
-            --title "Mcp ${{ github.ref_name }}" \
+          gh release create "${TAG}" \
+            "Mcp-${TAG}.zip" \
+            --title "Mcp ${TAG}" \
             --generate-notes
