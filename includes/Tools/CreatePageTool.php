@@ -72,7 +72,7 @@ final class CreatePageTool implements Tool, WriteTool {
 			return ToolResult::error( "Page already exists: $titleText. Use update-page to change it." );
 		}
 
-		if ( !$authority->authorizeWrite( 'create', $title ) ) {
+		if ( !$authority->authorizeWrite( 'edit', $title ) ) {
 			return ToolResult::error( 'You do not have permission to create this page.' );
 		}
 

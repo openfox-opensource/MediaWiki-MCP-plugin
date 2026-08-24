@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
+use MediaWiki\Extension\Mcp\Tools\WriteTool;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Revision\SlotRecord;
 use MediaWikiIntegrationTestCase;
@@ -90,5 +91,33 @@ class CreatePageToolTest extends MediaWikiIntegrationTestCase {
 			$this->fullAuthority()
 		)->toArray();
 		$this->assertTrue( $result['isError'] );
+	}
+
+	public function testRefusesCreateInMediaWikiNamespaceForOrdinaryUserUnderRealAuthority(): void {
+		// SimpleAuthority ignores the target page, so it cannot catch a tool checking
+		// the wrong permission action (e.g. 'create' instead of 'edit'). A real
+		// UserAuthority runs through core's actual PermissionManager, which enforces
+		// $wgNamespaceProtection[NS_MEDIAWIKI] = 'editinterface' (set unconditionally
+		// by MediaWiki core's SetupDynamicConfig.php) — but only via the checks that
+		// PermissionManager's 'edit' branch performs, not its 'create' branch. An
+		// ordinary test user has neither 'editinterface' nor any special rights, so
+		// this should be refused.
+		$title = 'MediaWiki:McpTest-Foo';
+		$authority = $this->getTestUser()->getAuthority();
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Should not save.' ],
+			$authority
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'permission', $result['content'][0]['text'] );
+
+		$exists = $this->getServiceContainer()->getTitleFactory()->newFromText( $title )->exists();
+		$this->assertFalse( $exists );
+	}
+
+	public function testImplementsWriteTool(): void {
+		$this->assertInstanceOf( WriteTool::class, $this->newTool() );
 	}
 }
