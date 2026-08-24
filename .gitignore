@@ -2,6 +2,11 @@
 /vendor/
 composer.lock
 
+# Local MediaWiki core checkout (REL1_43), for checking this extension's
+# API usage against the real source and eventually running phpcs/phpunit
+# against it. Not part of the extension — never commit it.
+/mediawiki-core/
+
 # PHPUnit / phpcs caches
 .phpunit.result.cache
 .phpunit.cache/

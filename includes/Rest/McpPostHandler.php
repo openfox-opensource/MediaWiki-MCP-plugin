@@ -18,6 +18,7 @@ use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
+use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\TitleFactory;
@@ -68,7 +69,7 @@ final class McpPostHandler extends Handler {
 	 * mangles polymorphic JSON-RPC payloads (see AGENTS.md). Disable that
 	 * and read the raw body ourselves below.
 	 */
-	public function parseBodyData( $contentType ) {
+	public function parseBodyData( RequestInterface $request ): ?array {
 		return null;
 	}
 

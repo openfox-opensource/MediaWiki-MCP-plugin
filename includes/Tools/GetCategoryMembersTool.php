@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Tools;
 
-use Category;
+use MediaWiki\Category\Category;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Title\TitleFactory;
 

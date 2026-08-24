@@ -46,14 +46,30 @@ each item below.
 - [x] Tools: `get-page`, `search-page`, `search-page-by-prefix`,
       `get-page-history`, `get-revision`, `get-category-members`
 - [x] Register route at `/mcp/v0`
+- [x] API usage checked against a real MediaWiki 1.43 (REL1_43) checkout in
+      the gitignored `mediawiki-core/` — found and fixed 3 real bugs:
+      `Category` and `TextContent` are namespaced (`MediaWiki\Category\
+      Category`, `MediaWiki\Content\TextContent`), not global as first
+      written (a BC `class_alias` masked this rather than erroring, so it
+      would have worked but shouldn't rely on a deprecated alias); and
+      `Handler::parseBodyData()`'s real signature is
+      `parseBodyData( RequestInterface $request ): ?array`, not
+      `parseBodyData( $contentType )` as AGENTS.md's shorthand suggested —
+      the original override's mismatched return type would have fataled at
+      class-load time. Everything else checked out: `SearchEngineFactory`/
+      `SearchEngine`/`SearchResult`/`SearchSuggestion` stayed global,
+      `RestRoutes`' `class`+`services` shape matches core's own
+      `coreRoutes.json`, `Content::getSection()`, `RevisionLookup`,
+      `RevisionRecord::getContent/getUser/getComment`, `TitleFactory`, and
+      `Authority::definitelyCan` all matched what was assumed. Source
+      reading only, not a live request — see the next item.
 - [ ] Run `php maintenance/update.php` on the host to register the route,
       then `npx @modelcontextprotocol/inspector --cli <url> --method
-      tools/list` from a dev machine — **not yet run against a live
-      MediaWiki install.** The code hasn't been integration-tested against
-      real MediaWikiServices (no MediaWiki core checkout in this repo to
-      test against — see AGENTS.md's Testing section); double-check
-      `SearchEngineFactory`, `Category`, and `Content::getSection()` API
-      usage against the actual 1.43 core source during that first real run.
+      tools/list` from a dev machine — **still not run against a live
+      MediaWiki install**, and no PHPUnit/phpcs run yet either (would need
+      `mediawiki-core/vendor/` populated, e.g. via `composer install` or
+      the `mediawiki/vendor` submodule — not done, since Phase 1 didn't
+      need it to check the source).
 - [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
       Claude mobile app
 - [ ] Every tool returns well under 10 seconds
