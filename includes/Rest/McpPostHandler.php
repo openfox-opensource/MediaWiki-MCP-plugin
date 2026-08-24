@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
+use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
@@ -17,6 +18,7 @@ use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
@@ -46,6 +48,8 @@ final class McpPostHandler extends Handler {
 	private Config $config;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
+	private WikiPageFactory $wikiPageFactory;
+	private RequestAuthenticator $requestAuthenticator;
 	private LoggerInterface $logger;
 
 	public function __construct(
@@ -55,6 +59,8 @@ final class McpPostHandler extends Handler {
 		Config $config,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
+		WikiPageFactory $wikiPageFactory,
+		RequestAuthenticator $requestAuthenticator,
 		?LoggerInterface $logger = null
 	) {
 		$this->revisionLookup = $revisionLookup;
@@ -63,6 +69,8 @@ final class McpPostHandler extends Handler {
 		$this->config = $config;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
+		$this->wikiPageFactory = $wikiPageFactory;
+		$this->requestAuthenticator = $requestAuthenticator;
 		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
 	}
 
@@ -155,9 +163,18 @@ final class McpPostHandler extends Handler {
 			return $this->httpErrorResponse( (int)$e->getCode(), $e->getMessage() );
 		}
 
+		$bearerHeader = $this->getRequest()->getHeaderLine( 'Authorization' ) ?: null;
+		$authority = $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
+		if ( $authority === null ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+			$response = $this->httpErrorResponse( 401, 'Invalid bearer token' );
+			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
+			return $response;
+		}
+
 		try {
 			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
-			$result = $dispatcher->dispatch( $decoded, $this->getAuthority() );
+			$result = $dispatcher->dispatch( $decoded, $authority );
 		} catch ( RpcException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, $id );

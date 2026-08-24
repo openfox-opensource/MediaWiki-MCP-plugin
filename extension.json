@@ -33,7 +33,9 @@
 				"TitleFactory",
 				"MainConfig",
 				"ConnectionProvider",
-				"MainObjectStash"
+				"MainObjectStash",
+				"WikiPageFactory",
+				"Mcp.RequestAuthenticator"
 			]
 		}
 	],
