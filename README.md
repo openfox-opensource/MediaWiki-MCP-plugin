@@ -11,10 +11,12 @@ Claude custom connector, including from the mobile apps.
 real MediaWiki 1.43 site, confirmed end-to-end from the Claude mobile app.
 Hardening (rate limiting, response caps and pagination, structured logging,
 Origin allowlist, `Cache-Control: no-store`) has shipped and is unit/
-integration tested. No authentication yet — the endpoint is unauthenticated
-and read-only by design until Phase 3. See [`PLAN.md`](PLAN.md) for the full
-design and phased delivery plan, and [`TODO.md`](TODO.md) for the detailed,
-checked-off exit criteria per phase.
+integration tested. Phase 3's Route B authentication (a shared bearer token
+mapped to one configured service account) and the `create-page`/
+`update-page` write tools have shipped and are unit/integration tested;
+Route C (full OAuth 2.1, for per-user attribution) has not. See
+[`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
+[`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per phase.
 
 ## Requirements
 
@@ -105,10 +107,12 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpAllowedOrigins` | `[]` | Origins allowed to send a *present* `Origin` header to the MCP endpoint. Requests with no `Origin` header (the normal server-to-server case) are always allowed; a present `Origin` not in this list is rejected with `403`. |
 | `$wgMcpRateLimit` | `60` | Maximum MCP requests allowed per `$wgMcpRateLimitWindow` seconds, per client IP. Set to `0` to disable rate limiting. |
 | `$wgMcpRateLimitWindow` | `60` | Time window, in seconds, over which `$wgMcpRateLimit` is enforced. |
+| `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. |
+| `$wgMcpServiceUsername` | `""` | Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for `$wgMcpBearerToken` to have any effect. |
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
-this repository. Authentication configuration (Phase 3) will be documented
-here once it lands.
+this repository. Route C (full OAuth 2.1) is not yet implemented — see
+`PLAN.md` §5 and `TODO.md`'s Phase 3 section for its status.
 
 ## Releases
 

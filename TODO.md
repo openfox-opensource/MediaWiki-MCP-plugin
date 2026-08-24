@@ -241,15 +241,86 @@ each item below.
 ## Phase 3 — Authentication and write tools
 
 - [ ] Ask Anthropic whether the request-headers beta (Route B) is available
-- [ ] If Route B unavailable, implement Route C:
+- [x] Route B implemented regardless of beta availability — the header
+      check works whether or not Claude can send it yet:
+      `$wgMcpBearerToken`/`$wgMcpServiceUsername`, `RequestAuthenticator`
+      (`includes/Auth/`), wired into `McpPostHandler`. Invalid/mismatched
+      token → `401` + `WWW-Authenticate: Bearer realm="mcp"`; no header →
+      unaffected Route A behaviour. See
+      `docs/superpowers/plans/2026-08-24-phase3-auth-and-write-tools.md`.
+- [ ] Route C (deferred — see that plan's Scope note; only needed if Route
+      B's beta turns out unavailable):
   - [ ] `/.well-known/oauth-protected-resource` (RFC 9728)
   - [ ] `/.well-known/oauth-authorization-server` (RFC 8414)
   - [ ] `401` + `WWW-Authenticate` challenge
   - [ ] Manually-registered OAuth consumer via
         `Special:OAuthConsumerRegistration/propose/oauth2`
-- [ ] `update-page`, `create-page` tools with `needsWriteAccess()`
-- [ ] Anonymous request to a write tool is refused
-- [ ] Authenticated edit appears in page history with correct attribution
+- [x] `update-page`, `create-page` tools — gated via a `WriteTool` marker
+      interface (`includes/Tools/WriteTool.php`) that `ToolsCallMethod`
+      checks against `Authority::isRegistered()`, rather than
+      `Handler::needsWriteAccess()` (that's a per-route, not per-tool,
+      declaration, and this route serves both read and write tools — see
+      the plan doc's Task 3).
+- [x] Anonymous request to a write tool is refused — confirmed via
+      `ToolsCallMethodTest::testAnonymousAuthorityIsRefusedForAWriteTool`.
+      Live verification against the real host (curl repro) not yet done —
+      see "Manual verification, not yet performed" below.
+- [x] Authenticated edit appears in page history with correct attribution
+      — confirmed via `CreatePageToolTest`/`UpdatePageToolTest`'s
+      attribution assertions. Live verification against the real host not
+      yet done — see "Manual verification, not yet performed" below.
+
+### Manual verification, not yet performed (requires host access):
+
+- [ ] Set a real bearer token and service account in `LocalSettings.php`
+      after `wfLoadExtension( 'Mcp' );`:
+      ```php
+      $wgMcpBearerToken = '<a long random secret — generate with e.g. `openssl rand -hex 32`>';
+      $wgMcpServiceUsername = 'McpBot';
+      ```
+- [ ] Run `php maintenance/update.php` (required — `extension.json`'s config
+      schema changed)
+- [ ] Confirm the anonymous-write-refused path with:
+      ```bash
+      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
+        -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create-page","arguments":{"title":"McpTestPage","content":"hi"}}}'
+      ```
+      Expected: `200` with `"isError":true` and text containing "requires
+      authentication" (this is a domain-level tool refusal per `AGENTS.md`'s
+      protocol rules, not an HTTP-level rejection — the caller *is* allowed to
+      reach `tools/call`, the tool itself just refuses).
+- [ ] Confirm the wrong-token path with:
+      ```bash
+      curl -s -i -X POST https://<your-wiki>/rest.php/mcp/v0 \
+        -H 'Content-Type: application/json' \
+        -H 'Authorization: Bearer wrong-token' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+      ```
+      Expected: `401`, `WWW-Authenticate: Bearer realm="mcp"`,
+      `Cache-Control: no-store`.
+- [ ] Confirm the authenticated create → update round trip with:
+      ```bash
+      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
+        -H 'Content-Type: application/json' \
+        -H 'Authorization: Bearer <the real token>' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create-page","arguments":{"title":"McpTestPage","content":"hi"}}}'
+
+      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
+        -H 'Content-Type: application/json' \
+        -H 'Authorization: Bearer <the real token>' \
+        -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update-page","arguments":{"title":"McpTestPage","content":"hi, updated"}}}'
+      ```
+      Expected: both `200` with `"isError":false`. Check
+      `https://<your-wiki>/wiki/Special:Contributions/McpBot` shows both edits
+      attributed to the service account.
+- [ ] Run the Inspector to confirm `tools/list` now advertises 8 tools:
+      ```bash
+      npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
+        --transport http --method tools/list
+      ```
+- [ ] Delete the test page (`Special:Delete` or `action=delete`) once verified
+      — don't leave scratch content on the live wiki.
 
 ## Phase 4 — Optional
 
