@@ -82,9 +82,23 @@ each item below.
 
 ## Phase 2 — Hardening
 
-- [ ] Rate limiting
-- [ ] Response-size caps and pagination
-- [ ] Structured logging to a dedicated channel
+- [x] Rate limiting — per-IP fixed window via `MainObjectStash`, configurable
+      via `$wgMcpRateLimit`/`$wgMcpRateLimitWindow` (default 60/60s; 0
+      disables it). Does not use core's `$wgRateLimits`/`RateLimiter` — see
+      the design-decisions note in
+      `docs/superpowers/plans/2026-08-24-phase2-hardening.md` for why.
+- [x] Response-size caps and pagination — `get-category-members` now
+      supports real cursor-based pagination via a direct `categorylinks`
+      query; the other five tools already had byte/limit caps (see
+      `GetPageTool::MAX_BYTES`, `SearchPageTool::MAX_LIMIT`, etc.) predating
+      this phase.
+- [x] Structured logging to a dedicated channel — every MCP request logs one
+      `info`-level line to the `Mcp` channel (`LoggerFactory::getInstance(
+      'Mcp' )`) with method, tool name, error status, client IP, and
+      duration. Not yet routed anywhere by default — an operator wanting
+      these persisted must set `$wgDebugLogGroups['Mcp']` in
+      `LocalSettings.php` (standard MediaWiki logging config, not something
+      this extension can set for them).
 - [x] ~~`Cache-Control: no-store` on all MCP responses~~ — done in Phase 1
 - [x] ~~Origin allowlist (no `Origin` → allow; present + unrecognised → 403)~~
       — done in Phase 1, see above
@@ -105,7 +119,10 @@ each item below.
       handler, not a unit test of the dispatcher alone. `-32603` (internal
       error) is never actually thrown anywhere in the code as it stands —
       nothing currently generates it, so there's nothing to test yet.
-- [ ] A 10,000-page category does not blow `memory_limit`
+- [x] A 10,000-page category does not blow `memory_limit` — was already true
+      of the pre-existing `Category::getMembers( $limit )` call (bounded SQL
+      `LIMIT`); Task 1's direct-query replacement preserves the same
+      `LIMIT ($limit + 1)` bound.
 
 ## Phase 3 — Authentication and write tools
 
