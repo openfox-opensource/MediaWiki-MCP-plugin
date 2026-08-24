@@ -91,7 +91,10 @@ final class SearchPageTool implements Tool {
 			if ( $title === null || !$authority->definitelyCan( 'read', $title ) ) {
 				continue;
 			}
-			$snippet = trim( strip_tags( $match->getTextSnippet() ) );
+			// getTextSnippet() returns HTML (highlight markup plus entities
+			// like &#039;); strip the tags, then decode the entities so
+			// e.g. an apostrophe doesn't come back as literal "&#039;".
+			$snippet = trim( html_entity_decode( strip_tags( $match->getTextSnippet() ), ENT_QUOTES | ENT_HTML5 ) );
 			$lines[] = $title->getPrefixedText() . ( $snippet !== '' ? " — $snippet" : '' );
 		}
 

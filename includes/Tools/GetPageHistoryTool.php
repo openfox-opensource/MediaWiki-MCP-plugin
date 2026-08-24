@@ -89,7 +89,9 @@ final class GetPageHistoryTool implements Tool {
 		return sprintf(
 			'#%d — %s by %s%s',
 			$revision->getId(),
-			$revision->getTimestamp(),
+			// getTimestamp() is raw TS_MW (e.g. 20260329132318); ISO 8601
+			// is unambiguous to any consumer without string surgery.
+			wfTimestamp( TS_ISO_8601, $revision->getTimestamp() ),
 			$username,
 			$commentText !== '' ? " ($commentText)" : ''
 		);
