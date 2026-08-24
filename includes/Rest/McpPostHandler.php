@@ -101,6 +101,7 @@ final class McpPostHandler extends Handler {
 
 		$rawBody = $this->getRequest()->getBody()->getContents();
 		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
 			throw new HttpException( 'Request body too large', 413 );
 		}
 

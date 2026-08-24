@@ -205,6 +205,56 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		);
 	}
 
+	public function testOversizedRequestIsLoggedAndRejectedWith413(): void {
+		$logger = $this->createMock( LoggerInterface::class );
+		$logger->expects( $this->once() )
+			->method( 'info' )
+			->with(
+				$this->anything(),
+				$this->callback( static function ( array $context ): bool {
+					return $context['method'] === null
+						&& $context['tool'] === null
+						&& $context['isError'] === null
+						&& $context['ip'] === '10.0.1.3';
+				} )
+			);
+
+		$handler = new McpPostHandler(
+			$this->createMock( \MediaWiki\Revision\RevisionLookup::class ),
+			$this->createMock( \SearchEngineFactory::class ),
+			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
+			new HashConfig( [
+				'McpAllowedOrigins' => [],
+				'McpRateLimit' => 0,
+				'McpRateLimitWindow' => 60,
+			] ),
+			$this->createMock( IConnectionProvider::class ),
+			new HashBagOStuff(),
+			$logger
+		);
+
+		// McpPostHandler::MAX_BODY_BYTES is 262144; one byte over trips the
+		// 413 rejection.
+		$oversizedRequest = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => str_repeat( 'a', 262145 ),
+		] );
+
+		$this->expectException( HttpException::class );
+		$this->expectExceptionCode( 413 );
+		$this->executeHandler(
+			$handler,
+			$oversizedRequest,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.1.3' )
+		);
+	}
+
 	public function testOmittedLoggerDefaultsWithoutError(): void {
 		// No explicit logger passed — must fall back to LoggerFactory
 		// rather than fatal on a missing required argument.
