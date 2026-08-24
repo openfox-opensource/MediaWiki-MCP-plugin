@@ -16,13 +16,17 @@ use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\TitleFactory;
+use Psr\Log\LoggerInterface;
 use SearchEngineFactory;
+use Wikimedia\ObjectCache\BagOStuff;
+use Wikimedia\Rdbms\IConnectionProvider;
 
 /**
  * The MCP Streamable HTTP endpoint: POST /mcp/v0. One JSON-RPC request in,
@@ -40,17 +44,26 @@ final class McpPostHandler extends Handler {
 	private SearchEngineFactory $searchEngineFactory;
 	private TitleFactory $titleFactory;
 	private Config $config;
+	private IConnectionProvider $connectionProvider;
+	private BagOStuff $rateLimitCache;
+	private LoggerInterface $logger;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
 		SearchEngineFactory $searchEngineFactory,
 		TitleFactory $titleFactory,
-		Config $config
+		Config $config,
+		IConnectionProvider $connectionProvider,
+		BagOStuff $rateLimitCache,
+		?LoggerInterface $logger = null
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
+		$this->connectionProvider = $connectionProvider;
+		$this->rateLimitCache = $rateLimitCache;
+		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
 	}
 
 	public function needsReadAccess(): bool {
@@ -74,20 +87,44 @@ final class McpPostHandler extends Handler {
 	}
 
 	public function execute() {
+		$startTime = microtime( true );
+
+		// Resolved up front so that every exit point below — including the
+		// two that reject before the body is even read — can be logged with
+		// the caller's IP.
+		$clientIp = $this->getSession()->getRequest()->getIP();
+
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
-			throw new HttpException( 'Origin not allowed', 403 );
+			$this->logRequest( null, null, null, $clientIp, $startTime );
+			return $this->httpErrorResponse( 403, 'Origin not allowed' );
+		}
+
+		if ( $this->isRateLimited( $clientIp ) ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
+			return $this->httpErrorResponse( 429, 'Too many requests' );
 		}
 
 		$rawBody = $this->getRequest()->getBody()->getContents();
 		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
-			throw new HttpException( 'Request body too large', 413 );
+			$this->logRequest( null, null, null, $clientIp, $startTime );
+			return $this->httpErrorResponse( 413, 'Request body too large' );
 		}
 
 		try {
 			$decoded = $this->decodeBody( $rawBody );
 		} catch ( RpcException $e ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, null );
+		}
+
+		$id = $decoded['id'] ?? null;
+		$method = is_string( $decoded['method'] ?? null ) ? $decoded['method'] : null;
+		$toolName = null;
+		if ( $method === 'tools/call' && is_array( $decoded['params'] ?? null )
+			&& is_string( $decoded['params']['name'] ?? null )
+		) {
+			$toolName = $decoded['params']['name'];
 		}
 
 		// The MCP-Protocol-Version header applies to requests *after* the
@@ -96,44 +133,88 @@ final class McpPostHandler extends Handler {
 		// from its own request body instead and never hard-fails (see
 		// ProtocolVersion::negotiateForInitialize). Kept as the one place
 		// protocol-version behaviour lives (AGENTS.md).
-		if ( ( $decoded['method'] ?? null ) === 'initialize' ) {
-			$initializeParams = $decoded['params'] ?? [];
-			$requestedVersion = is_array( $initializeParams ) ? ( $initializeParams['protocolVersion'] ?? null ) : null;
-			$protocolVersion = ProtocolVersion::negotiateForInitialize(
-				is_string( $requestedVersion ) ? $requestedVersion : null
-			);
-		} else {
-			$protocolVersion = ProtocolVersion::negotiate(
-				$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
-			);
+		//
+		// Only the logging wrapper below is new: negotiate() throws a 400 on
+		// an unsupported header, which must be logged like every other exit.
+		try {
+			if ( ( $decoded['method'] ?? null ) === 'initialize' ) {
+				$initializeParams = $decoded['params'] ?? [];
+				$requestedVersion = is_array( $initializeParams )
+					? ( $initializeParams['protocolVersion'] ?? null )
+					: null;
+				$protocolVersion = ProtocolVersion::negotiateForInitialize(
+					is_string( $requestedVersion ) ? $requestedVersion : null
+				);
+			} else {
+				$protocolVersion = ProtocolVersion::negotiate(
+					$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
+				);
+			}
+		} catch ( HttpException $e ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+			return $this->httpErrorResponse( (int)$e->getCode(), $e->getMessage() );
 		}
-
-		$id = $decoded['id'] ?? null;
 
 		try {
 			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
 			$result = $dispatcher->dispatch( $decoded, $this->getAuthority() );
 		} catch ( RpcException $e ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, $id );
 		}
 
 		if ( $result === null ) {
 			// Notification, or a response/notification sent by the client.
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			$response = $this->getResponseFactory()->create();
 			$response->setStatus( 202 );
 			$response->setHeader( 'Cache-Control', 'no-store' );
 			return $response;
 		}
 
+		$toolResult = is_array( $result['result'] ?? null ) ? $result['result'] : null;
+		$isError = is_bool( $toolResult['isError'] ?? null ) ? $toolResult['isError'] : null;
+		$this->logRequest( $method, $toolName, $isError, $clientIp, $startTime );
+
 		$response = $this->getResponseFactory()->createJson( [ 'jsonrpc' => '2.0' ] + $result );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;
+	}
+
+	private function logRequest(
+		?string $method,
+		?string $tool,
+		?bool $isError,
+		string $ip,
+		float $startTime
+	): void {
+		$this->logger->info( 'MCP request', [
+			'method' => $method,
+			'tool' => $tool,
+			'isError' => $isError,
+			'ip' => $ip,
+			'durationMs' => (int)round( ( microtime( true ) - $startTime ) * 1000 ),
+		] );
 	}
 
 	private function rpcErrorResponse( RpcException $e, mixed $id ): Response {
 		$response = $this->getResponseFactory()->createJson(
 			[ 'jsonrpc' => '2.0' ] + $e->toResponseArray( $id )
 		);
+		$response->setHeader( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Builds an HTTP error response the same shape the framework would have
+	 * produced for a thrown HttpException (see ResponseFactory::createFromException()),
+	 * but returned directly rather than thrown, so a "no-store" header can be
+	 * attached — every MCP response must carry it (AGENTS.md), including
+	 * rejections, and the router's own exception-to-response conversion never
+	 * adds it.
+	 */
+	private function httpErrorResponse( int $code, string $message ): Response {
+		$response = $this->getResponseFactory()->createHttpError( $code, [ 'message' => $message ] );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;
 	}
@@ -169,6 +250,17 @@ final class McpPostHandler extends Handler {
 		return is_array( $allowlist ) && in_array( $origin, $allowlist, true );
 	}
 
+	private function isRateLimited( string $ip ): bool {
+		$max = $this->config->get( 'McpRateLimit' );
+		if ( $max <= 0 ) {
+			return false;
+		}
+		$window = $this->config->get( 'McpRateLimitWindow' );
+		$key = $this->rateLimitCache->makeKey( 'mcp-ratelimit', $ip );
+		$count = $this->rateLimitCache->incrWithInit( $key, $window, 1, 1 );
+		return $count !== false && $count > $max;
+	}
+
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
 		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
@@ -176,7 +268,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
-		$registry->register( new GetCategoryMembersTool( $this->titleFactory ) );
+		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		return $registry;
 	}
 }

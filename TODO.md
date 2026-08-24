@@ -158,9 +158,23 @@ each item below.
 
 ## Phase 2 — Hardening
 
-- [ ] Rate limiting
-- [ ] Response-size caps and pagination
-- [ ] Structured logging to a dedicated channel
+- [x] Rate limiting — per-IP fixed window via `MainObjectStash`, configurable
+      via `$wgMcpRateLimit`/`$wgMcpRateLimitWindow` (default 60/60s; 0
+      disables it). Does not use core's `$wgRateLimits`/`RateLimiter` — see
+      the design-decisions note in
+      `docs/superpowers/plans/2026-08-24-phase2-hardening.md` for why.
+- [x] Response-size caps and pagination — `get-category-members` now
+      supports real cursor-based pagination via a direct `categorylinks`
+      query; the other five tools already had byte/limit caps (see
+      `GetPageTool::MAX_BYTES`, `SearchPageTool::MAX_LIMIT`, etc.) predating
+      this phase.
+- [x] Structured logging to a dedicated channel — every MCP request logs one
+      `info`-level line to the `Mcp` channel (`LoggerFactory::getInstance(
+      'Mcp' )`) with method, tool name, error status, client IP, and
+      duration. Not yet routed anywhere by default — an operator wanting
+      these persisted must set `$wgDebugLogGroups['Mcp']` in
+      `LocalSettings.php` (standard MediaWiki logging config, not something
+      this extension can set for them).
 - [x] ~~`Cache-Control: no-store` on all MCP responses~~ — done in Phase 1
 - [x] ~~Origin allowlist (no `Origin` → allow; present + unrecognised → 403)~~
       — done in Phase 1, see above
@@ -181,7 +195,42 @@ each item below.
       handler, not a unit test of the dispatcher alone. `-32603` (internal
       error) is never actually thrown anywhere in the code as it stands —
       nothing currently generates it, so there's nothing to test yet.
-- [ ] A 10,000-page category does not blow `memory_limit`
+- [x] A 10,000-page category does not blow `memory_limit` — was already true
+      of the pre-existing `Category::getMembers( $limit )` call (bounded SQL
+      `LIMIT`); Task 1's direct-query replacement preserves the same
+      `LIMIT ($limit + 1)` bound.
+- [ ] **Known issue, tracked not blocking: `get-category-members`'s
+      pagination cursor leaks permission-filtered members.** Caught by
+      automated review on PR #4 (two independent passes,
+      `includes/Tools/GetCategoryMembersTool.php`'s `fetchMembers()`):
+      `$lastSortkey`/`$lastFrom` are captured from every *examined* row
+      before the `definitelyCan( 'read', ... )` check, so the cursor
+      returned in the continuation footer always reflects the last row the
+      query looked at — whether or not that row was visible to the caller.
+      Under the default `uppercase` category collation, `cl_sortkey` is
+      essentially the uppercased title and `cl_from` is the literal
+      `page_id`, so a caller sending `limit=1` can walk a restricted
+      category one row at a time and recover the title and page ID of
+      every member via the cursor alone, even though the response *text*
+      correctly hides them (the "Nothing visible and no further pages"
+      collapse a few lines up only covers the terminal page, not every
+      `hasMore=true` page in between) — this defeats the same-PR fix that
+      collapsed the terminal-page message. `testUnreadableMembersAreExcludedButCursorStillAdvances`
+      (`tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php`)
+      currently asserts the cursor advances past a filtered row, i.e. it
+      locks in the leak rather than catching it. No one-line fix exists —
+      real options considered: (a) bounded internal server-side scanning
+      past invisible rows until a visible one is found or a cap is hit,
+      cheapest but leaves a residual leak past the cap on heavily-filtered
+      large categories; (b) encrypt the cursor payload so it's opaque to
+      the client (signing alone doesn't hide it — the payload must not be
+      client-readable); (c) a server-side cursor store (random token →
+      real `(sortkey, cl_from)` tuple in `MainObjectStash`, adds
+      statefulness/TTL expiry). Deliberately shipped as-is rather than
+      picked unilaterally, since exploiting it needs some read-restriction
+      on category members (not default MediaWiki behavior without extra
+      permission config/extensions) and each real fix is a genuine design
+      decision with its own tradeoffs.
 
 ## Phase 3 — Authentication and write tools
 

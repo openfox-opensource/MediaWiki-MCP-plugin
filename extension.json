@@ -27,7 +27,9 @@
 				"RevisionLookup",
 				"SearchEngineFactory",
 				"TitleFactory",
-				"MainConfig"
+				"MainConfig",
+				"ConnectionProvider",
+				"MainObjectStash"
 			]
 		}
 	],
@@ -35,6 +37,14 @@
 		"McpAllowedOrigins": {
 			"value": [],
 			"description": "Origins allowed to send a present Origin header to the MCP endpoint. Requests with no Origin header (the normal server-to-server case) are always allowed; a present Origin not in this list is rejected with 403."
+		},
+		"McpRateLimit": {
+			"value": 60,
+			"description": "Maximum MCP requests allowed per McpRateLimitWindow seconds, per client IP. Set to 0 to disable rate limiting."
+		},
+		"McpRateLimitWindow": {
+			"value": 60,
+			"description": "Time window, in seconds, over which McpRateLimit is enforced."
 		}
 	},
 	"manifest_version": 2
