@@ -159,7 +159,7 @@ test section above, install a real wiki over it first:
 cd mediawiki-core
 php maintenance/install.php \
   --dbtype sqlite \
-  --dbpath "$(pwd)/.mw-test-db" \
+  --dbpath "$(pwd -W)/.mw-test-db" \
   --dbname testwiki \
   --scriptpath "" \
   --server "http://localhost" \

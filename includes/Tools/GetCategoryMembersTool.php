@@ -27,8 +27,9 @@ final class GetCategoryMembersTool implements Tool {
 	}
 
 	public function getDescription(): string {
-		return 'List pages belonging to a category. Paginated: pass the "nextOffset" cursor '
-			. 'from a previous response as "offset" to continue.';
+		return 'List pages belonging to a category. Paginated: when more members exist, '
+			. 'the response ends with a line containing offset="<cursor>"; pass that '
+			. 'cursor value back as the "offset" argument to continue.';
 	}
 
 	public function getInputSchema(): array {
