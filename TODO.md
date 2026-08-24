@@ -87,7 +87,9 @@ each item below.
 - [x] ~~Origin allowlist (no `Origin` → allow; present + unrecognised → 403)~~
       — done in Phase 1, see above
 - [ ] i18n messages for all user-facing strings
-- [ ] phpcs clean (`composer test`)
+- [x] ~~phpcs clean (`composer test`)~~ — done in Phase 1; green as of the
+      Phase 1 code (parallel-lint + minus-x + phpcs, 17/17 files). Re-run
+      after any future change — this box doesn't stay checked for free.
 - [ ] PHPUnit coverage of the dispatcher's error paths (`-32700`, `-32600`,
       `-32601`, `-32602`, `-32603`)
 - [ ] A 10,000-page category does not blow `memory_limit`
