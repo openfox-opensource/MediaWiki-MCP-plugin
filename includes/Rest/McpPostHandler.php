@@ -10,6 +10,7 @@ use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
@@ -286,6 +287,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
+		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
 		return $registry;
 	}
 }
