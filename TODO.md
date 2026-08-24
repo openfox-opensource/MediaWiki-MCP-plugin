@@ -199,6 +199,38 @@ each item below.
       of the pre-existing `Category::getMembers( $limit )` call (bounded SQL
       `LIMIT`); Task 1's direct-query replacement preserves the same
       `LIMIT ($limit + 1)` bound.
+- [ ] **Known issue, tracked not blocking: `get-category-members`'s
+      pagination cursor leaks permission-filtered members.** Caught by
+      automated review on PR #4 (two independent passes,
+      `includes/Tools/GetCategoryMembersTool.php`'s `fetchMembers()`):
+      `$lastSortkey`/`$lastFrom` are captured from every *examined* row
+      before the `definitelyCan( 'read', ... )` check, so the cursor
+      returned in the continuation footer always reflects the last row the
+      query looked at — whether or not that row was visible to the caller.
+      Under the default `uppercase` category collation, `cl_sortkey` is
+      essentially the uppercased title and `cl_from` is the literal
+      `page_id`, so a caller sending `limit=1` can walk a restricted
+      category one row at a time and recover the title and page ID of
+      every member via the cursor alone, even though the response *text*
+      correctly hides them (the "Nothing visible and no further pages"
+      collapse a few lines up only covers the terminal page, not every
+      `hasMore=true` page in between) — this defeats the same-PR fix that
+      collapsed the terminal-page message. `testUnreadableMembersAreExcludedButCursorStillAdvances`
+      (`tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php`)
+      currently asserts the cursor advances past a filtered row, i.e. it
+      locks in the leak rather than catching it. No one-line fix exists —
+      real options considered: (a) bounded internal server-side scanning
+      past invisible rows until a visible one is found or a cap is hit,
+      cheapest but leaves a residual leak past the cap on heavily-filtered
+      large categories; (b) encrypt the cursor payload so it's opaque to
+      the client (signing alone doesn't hide it — the payload must not be
+      client-readable); (c) a server-side cursor store (random token →
+      real `(sortkey, cl_from)` tuple in `MainObjectStash`, adds
+      statefulness/TTL expiry). Deliberately shipped as-is rather than
+      picked unilaterally, since exploiting it needs some read-restriction
+      on category members (not default MediaWiki behavior without extra
+      permission config/extensions) and each real fix is a genuine design
+      decision with its own tradeoffs.
 
 ## Phase 3 — Authentication and write tools
 
