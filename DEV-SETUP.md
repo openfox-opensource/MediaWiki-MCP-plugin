@@ -20,16 +20,25 @@ git clone --depth 1 --branch REL1_43 https://github.com/wikimedia/mediawiki.git 
 ```
 
 This gives you `mediawiki-core/includes/` — core source, enough to check
-API signatures — but deliberately *not*:
+API signatures. It does *not* give you `mediawiki-core/vendor/` — core's
+own Composer dependencies, needed to actually bootstrap MediaWiki or run
+its PHPUnit test runner. Populate it the same way as this extension's own
+`vendor/` below:
 
-- `mediawiki-core/vendor/` — core's own Composer dependencies, needed to
-  actually bootstrap MediaWiki or run its PHPUnit test runner
-  (`tests/phpunit/phpunit.php`). `composer install` inside `mediawiki-core/`
-  works (see network note below); the alternative, `git submodule update
-  --init vendor`, pulls from `gerrit.wikimedia.org`, which was unreachable
-  in the sandbox this was built in.
-- Extension/skin submodules (AbuseFilter, VisualEditor, Vector, etc.) —
-  irrelevant to this extension; not initialized.
+```bash
+cd mediawiki-core
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-interaction --prefer-dist
+```
+
+This is a much bigger dependency tree than this extension's own (phan,
+parsoid, guzzle, monolog, remex-html, …) and can take several minutes. The
+alternative, `git submodule update --init vendor`, pulls from
+`gerrit.wikimedia.org`, which was unreachable in the sandbox this was built
+in — `composer install` is the reliable path (see network note below).
+
+Also not initialized, and not needed for this extension: the extension/skin
+submodules (AbuseFilter, VisualEditor, Vector, etc.) declared in core's
+`.gitmodules`.
 
 **Network note**, in case a future sandbox's egress policy differs:
 `codeload.github.com` (tarball/zip downloads) and `gerrit.wikimedia.org`
@@ -66,3 +75,70 @@ already includes `null`; the language doesn't allow nullable-prefixing it).
 Don't run `composer fix` on a line like that — suppress with
 `// phpcs:ignore MediaWiki.Usage.NullableType.ExplicitNullableTypes -- ...`
 and a comment explaining why, as done in `includes/Protocol/RpcException.php`.
+
+## Running this extension's PHPUnit unit tests
+
+`tests/phpunit/unit/` needs MediaWiki core's PHPUnit runner — this
+extension's own `vendor/` doesn't include PHPUnit itself. Two things are
+needed beyond the `mediawiki-core/vendor/` install above, both **outside
+this repo, inside `mediawiki-core/`, and not committed anywhere** (harmless
+local scaffolding — `mediawiki-core/` is entirely gitignored):
+
+1. **Register the extension** so MediaWiki's test runner can find it:
+
+   ```bash
+   ln -s /home/user/MediaWiki-MCP-plugin mediawiki-core/extensions/Mcp
+   ```
+
+2. **A minimal `LocalSettings.php`** in `mediawiki-core/`. Unit tests never
+   touch a database — MediaWiki's PHPUnit bootstrap detects a unit-only run
+   and skips `Setup.php`'s full bootstrap entirely — but a settings file
+   still has to *exist* so a subprocess can read which extensions are
+   loaded. SQLite config is enough; nothing needs to actually connect:
+
+   ```bash
+   mkdir -p /tmp/mw-test-db
+   cat > mediawiki-core/LocalSettings.php <<'EOF'
+   <?php
+   $wgSitename = "TestWiki";
+   $wgScriptPath = "";
+   $wgServer = "http://localhost";
+   $wgArticlePath = "/wiki/$1";
+   $wgDBtype = "sqlite";
+   $wgDBname = "testwiki";
+   $wgSQLiteDataDir = "/tmp/mw-test-db";
+   $wgSecretKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd";
+   $wgUpgradeKey = "01234567";
+   $wgLanguageCode = "en";
+   error_reporting( E_ALL & ~E_DEPRECATED );
+   wfLoadExtension( 'Mcp' );
+   EOF
+   ```
+
+   Sanity-check extension discovery works before running the full suite:
+
+   ```bash
+   cd mediawiki-core && php tests/phpunit/getPHPUnitExtensionsAndSkins.php
+   # should print extensions/Mcp/extension.json and its tests/phpunit path
+   ```
+
+Then run the tests, any of these equivalent ways:
+
+```bash
+cd mediawiki-core
+
+# One file directly (fastest for iterating on a single test):
+php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Protocol/DispatcherTest.php
+
+# The extensions:unit testsuite, filtered to one class:
+php vendor/bin/phpunit -c phpunit.xml.dist --testsuite=extensions:unit --filter DispatcherTest --testdox
+
+# Everything (core + all registered extensions' unit tests — ~3000 tests,
+# a few seconds; good smoke test that nothing conflicts with core):
+COMPOSER_ALLOW_SUPERUSER=1 composer phpunit:unit
+```
+
+Verified 2026-08-24: `DispatcherTest` passes 15/15 (14 written tests plus
+PHPUnit's own `@covers`-validity check), and the full `composer
+phpunit:unit` run (2987 tests across core and this extension) stays green
+with the extension registered — no autoload or naming conflicts.

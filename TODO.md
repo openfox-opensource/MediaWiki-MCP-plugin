@@ -63,13 +63,15 @@ each item below.
       `RevisionRecord::getContent/getUser/getComment`, `TitleFactory`, and
       `Authority::definitelyCan` all matched what was assumed. Source
       reading only, not a live request — see the next item.
+- [x] `composer test` (phpcs + lint) and PHPUnit unit tests both run
+      locally now — `mediawiki-core/vendor/` populated via `composer
+      install`, see `DEV-SETUP.md`. Not the same as the item below: this is
+      local test-framework execution (no real wiki content, no HTTP, no
+      WAF), not a live deployment.
 - [ ] Run `php maintenance/update.php` on the host to register the route,
       then `npx @modelcontextprotocol/inspector --cli <url> --method
       tools/list` from a dev machine — **still not run against a live
-      MediaWiki install**, and no PHPUnit/phpcs run yet either (would need
-      `mediawiki-core/vendor/` populated, e.g. via `composer install` or
-      the `mediawiki/vendor` submodule — not done, since Phase 1 didn't
-      need it to check the source).
+      MediaWiki install.**
 - [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
       Claude mobile app
 - [ ] Every tool returns well under 10 seconds
@@ -90,8 +92,19 @@ each item below.
 - [x] ~~phpcs clean (`composer test`)~~ — done in Phase 1; green as of the
       Phase 1 code (parallel-lint + minus-x + phpcs, 17/17 files). Re-run
       after any future change — this box doesn't stay checked for free.
-- [ ] PHPUnit coverage of the dispatcher's error paths (`-32700`, `-32600`,
-      `-32601`, `-32602`, `-32603`)
+- [x] ~~PHPUnit coverage of the dispatcher's error paths (`-32700`, `-32600`,
+      `-32601`, `-32602`, `-32603`)~~ — done in Phase 1:
+      `tests/phpunit/unit/Protocol/DispatcherTest.php`, 14 tests, verified
+      passing (15/15 including PHPUnit's `@covers`-validity check) against
+      the real MediaWiki test runner — see `DEV-SETUP.md`. Covers
+      `-32600`/`-32601`/`-32602` via `Dispatcher::dispatch()`'s own
+      branches; `-32700` (parse error) and the batch-array rejection
+      happen in `McpPostHandler::decodeBody()` instead (it receives the
+      raw body, `Dispatcher` receives an already-decoded array) and are
+      NOT yet covered — that needs an integration test instantiating the
+      handler, not a unit test of the dispatcher alone. `-32603` (internal
+      error) is never actually thrown anywhere in the code as it stands —
+      nothing currently generates it, so there's nothing to test yet.
 - [ ] A 10,000-page category does not blow `memory_limit`
 
 ## Phase 3 — Authentication and write tools

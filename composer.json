@@ -14,7 +14,7 @@
 	},
 	"scripts": {
 		"test": [
-			"parallel-lint . --exclude vendor --exclude node_modules",
+			"parallel-lint . --exclude vendor --exclude node_modules --exclude mediawiki-core",
 			"minus-x check .",
 			"phpcs -sp"
 		],
@@ -23,7 +23,7 @@
 			"phpcbf"
 		],
 		"phpunit": [
-			"echo 'Run from MediaWiki core: php tests/phpunit/phpunit.php --group Mcp'"
+			"echo 'See DEV-SETUP.md — run from mediawiki-core/, e.g.: php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Protocol/DispatcherTest.php'"
 		]
 	},
 	"config": {
