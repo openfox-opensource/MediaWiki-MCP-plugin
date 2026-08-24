@@ -8,6 +8,7 @@ use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Extension\Mcp\Tools\ToolResult;
+use MediaWiki\Extension\Mcp\Tools\WriteTool;
 use MediaWiki\Permissions\Authority;
 use Throwable;
 
@@ -43,6 +44,10 @@ final class ToolsCallMethod {
 		}
 
 		$tool = $this->toolRegistry->get( $name );
+
+		if ( $tool instanceof WriteTool && !$authority->isRegistered() ) {
+			return ToolResult::error( 'This tool requires authentication.' )->toArray();
+		}
 
 		try {
 			$result = $tool->execute( $arguments, $authority );
