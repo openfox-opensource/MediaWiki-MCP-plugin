@@ -5,14 +5,67 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** planning — see [`PLAN.md`](PLAN.md) for the full design and
-phased delivery plan. Nothing has shipped yet.
+**Status:** Phases 0–2 complete and live-verified. Read-only tools
+(`get-page`, `search-page`, `search-page-by-prefix`, `get-page-history`,
+`get-revision`, `get-category-members`) are deployed and working against a
+real MediaWiki 1.43 site, confirmed end-to-end from the Claude mobile app.
+Hardening (rate limiting, response caps and pagination, structured logging,
+Origin allowlist, `Cache-Control: no-store`) has shipped and is unit/
+integration tested. No authentication yet — the endpoint is unauthenticated
+and read-only by design until Phase 3. See [`PLAN.md`](PLAN.md) for the full
+design and phased delivery plan, and [`TODO.md`](TODO.md) for the detailed,
+checked-off exit criteria per phase.
 
 ## Requirements
 
 - MediaWiki 1.43.1 LTS
 - PHP 8.4
 - No runtime Composer dependencies (see [`AGENTS.md`](AGENTS.md#hard-constraints--violating-these-breaks-production))
+
+## Installation
+
+There is no Wikimedia extension registry listing yet, so install manually.
+
+1. **Get the code.** Either:
+   - Download the `Mcp-<version>.zip` asset from the
+     [Releases page](https://github.com/EvoGamer/MediaWiki-MCP-plugin/releases)
+     and unzip it, or
+   - Clone the repository directly:
+     ```bash
+     git clone https://github.com/EvoGamer/MediaWiki-MCP-plugin.git
+     ```
+2. **Place it in `extensions/Mcp/`.** Either way, the result should be a
+   directory named `Mcp` (not `MediaWiki-MCP-plugin`) inside your
+   MediaWiki installation's `extensions/` directory, containing
+   `extension.json` at its root:
+   ```
+   extensions/Mcp/extension.json
+   extensions/Mcp/includes/
+   extensions/Mcp/i18n/
+   ```
+3. **Enable it** by adding this line to `LocalSettings.php`:
+   ```php
+   wfLoadExtension( 'Mcp' );
+   ```
+4. **Run the update script** so MediaWiki picks up the new route and
+   config (required any time `extension.json` changes, including the
+   first install):
+   ```bash
+   php maintenance/update.php
+   ```
+5. **Verify it's live** — `initialize` and `tools/list` should round-trip
+   against `rest.php/mcp/v0`:
+   ```bash
+   npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
+     --transport http --method tools/list
+   ```
+6. **Add it as a Claude custom connector** using that same URL
+   (`https://<your-wiki>/rest.php/mcp/v0`) — no OAuth setup needed yet,
+   since authentication lands in Phase 3.
+
+No `LocalSettings.php` fragments, tokens, or secrets ship with the
+extension or belong in this repository — see [Configuration](#configuration)
+below for what's actually available to set.
 
 ## Layout
 
@@ -36,14 +89,35 @@ composer fix      # auto-fix phpcs violations
 ```
 
 See [`AGENTS.md`](AGENTS.md) for coding-agent guidance, hard constraints, and
-MediaWiki 1.43 API notes, and [`PLAN.md`](PLAN.md) for the architecture,
-protocol decisions, and phased delivery plan.
+MediaWiki 1.43 API notes; [`DEV-SETUP.md`](DEV-SETUP.md) for getting a local
+MediaWiki core checkout and this extension's tooling running; and
+[`PLAN.md`](PLAN.md) for the architecture, protocol decisions, and phased
+delivery plan.
 
 ## Configuration
 
+All config is optional — every setting below has a safe default and none
+require secrets. Set any of these in `LocalSettings.php` after
+`wfLoadExtension( 'Mcp' )`:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `$wgMcpAllowedOrigins` | `[]` | Origins allowed to send a *present* `Origin` header to the MCP endpoint. Requests with no `Origin` header (the normal server-to-server case) are always allowed; a present `Origin` not in this list is rejected with `403`. |
+| `$wgMcpRateLimit` | `60` | Maximum MCP requests allowed per `$wgMcpRateLimitWindow` seconds, per client IP. Set to `0` to disable rate limiting. |
+| `$wgMcpRateLimitWindow` | `60` | Time window, in seconds, over which `$wgMcpRateLimit` is enforced. |
+
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
-this repository. Configuration examples with obvious placeholders will be
-documented here as authentication (Phase 3) lands.
+this repository. Authentication configuration (Phase 3) will be documented
+here once it lands.
+
+## Releases
+
+Tags follow an odd/even cadence: even minor versions (`0.4.x`, `0.6.x`, ...)
+mark a phase's live-tested, released state; odd minor versions (`0.3.x`,
+`0.5.x`, ...) mark a phase's code-complete-but-not-yet-live-verified state
+and are not tagged. `0.y.x` patch releases are reserved for hotfixes.
+Pushing a tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml),
+which zips the extension and publishes it as a GitHub Release.
 
 ## License
 

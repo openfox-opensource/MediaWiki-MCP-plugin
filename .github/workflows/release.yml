@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Stage extension files
+        run: |
+          mkdir -p build/Mcp
+          cp -r extension.json includes i18n LICENSE README.md build/Mcp/
+
+      - name: Create release zip
+        run: |
+          cd build
+          zip -r "../Mcp-${{ github.ref_name }}.zip" Mcp
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            "Mcp-${{ github.ref_name }}.zip" \
+            --title "Mcp ${{ github.ref_name }}" \
+            --generate-notes
