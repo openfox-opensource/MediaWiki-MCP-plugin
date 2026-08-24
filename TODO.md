@@ -23,8 +23,11 @@ each item below.
       session. ⚠️ **Re-check it actually runs before deploying Extension:Mcp**
       (`extension.json` schema changes need it) — see
       [Deployment](#deployment) below.
-- [ ] **Delete `probe.php` and `.well-known/test.json` from the live
-      docroot** now that results are recorded — `probe.php` has no auth
+- [x] **Delete `probe.php` from the live docroot** now that results are
+      recorded — `probe.php` had no auth. **Done 2026-08-24.**
+      `.well-known/test.json` deliberately left in place (harmless static
+      JSON, no auth surface, may be reused for Phase 3's `.well-known/`
+      reachability needs).
 - [x] Confirm whether Composer is available on the host — confirmed available
       over SSH. **Known caveat:** web-served PHP (PHP-FPM) can run under a
       different `PATH`/environment than an SSH shell, so SSH-confirmed
@@ -68,12 +71,41 @@ each item below.
       install`, see `DEV-SETUP.md`. Not the same as the item below: this is
       local test-framework execution (no real wiki content, no HTTP, no
       WAF), not a live deployment.
-- [ ] Run `php maintenance/update.php` on the host to register the route,
+- [x] Run `php maintenance/update.php` on the host to register the route,
       then `npx @modelcontextprotocol/inspector --cli <url> --method
-      tools/list` from a dev machine — **still not run against a live
-      MediaWiki install.**
+      tools/list` from a dev machine — **done 2026-08-24**: `update.php`
+      ran clean (no schema changes, sanity-checked extension load);
+      Inspector `tools/list` against `https://wiki.example/
+      rest.php/mcp/v0` returned all 6 tools with correct schemas
+      (`--transport http`, not `streamable-http` — the Inspector CLI's
+      flag name doesn't match the spec's transport name). `tools/call
+      get-page` against a real page also verified working end-to-end.
+- [x] Found and fixed during live verification: `initialize` negotiated
+      its protocol version from the `MCP-Protocol-Version` *header* only,
+      hard-failing with `400` on any value outside
+      `['2025-03-26','2025-06-18']`. Claude's connector backend sends
+      `MCP-Protocol-Version: 2026-07-28` on its very first request (ahead
+      of what this server implements), which 400'd and made Claude's
+      client fall back to failed OAuth discovery instead of proceeding
+      unauthenticated — surfacing as a "couldn't register with sign-in
+      service" error when adding the connector. Root-caused via host
+      access-log correlation (Anthropic backend IPs, UA `python-httpx`)
+      and reproduced directly with `curl` before fixing. Fix: `initialize`
+      now negotiates from its own request body's `protocolVersion` (per
+      spec) via `ProtocolVersion::negotiateForInitialize()`, echoing a
+      supported value or falling back to this server's latest — never a
+      hard failure. The header-based `negotiate()` still applies to all
+      other (post-handshake) methods. New coverage:
+      `tests/phpunit/unit/Protocol/ProtocolVersionTest.php` (7 tests,
+      including the exact `2026-07-28` case), verified passing against
+      the real MediaWiki test runner alongside the existing
+      `DispatcherTest` (22/22 total). Fix pushed — see PR #2. **Not yet
+      deployed to the live host**; the original `curl` repro (see PR)
+      needs re-running post-deploy to confirm before retrying the
+      connector-add flow.
 - [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
-      Claude mobile app
+      Claude mobile app — blocked on the protocol-version bug above until
+      just now; ready to retry
 - [ ] Every tool returns well under 10 seconds
 - [x] Origin allowlist (`$wgMcpAllowedOrigins`, default empty — any present
       Origin is rejected, absent Origin always allowed) — pulled forward
@@ -132,8 +164,8 @@ each item below.
 - [x] Does 20i's WAF pass JSON-RPC POST bodies to `/rest.php/mcp/v0`?
       — Probed against `probe.php` in the docroot (not the real route yet,
       since that doesn't exist until Phase 1 code lands); passed cleanly.
-      Re-confirm against the actual `/rest.php/mcp/v0` route once it's
-      registered, in case the WAF treats `rest.php` differently.
+      **Re-confirmed against the actual `/rest.php/mcp/v0` route
+      2026-08-24**: `200 OK` with a valid JSON-RPC response. Not blocked.
 - [ ] Is the request-headers beta available on the Claude plan in use?
 - [ ] Restrict the endpoint to content namespaces, or allowlist in config?
 - [ ] Per-user attribution for edits, or a single service identity?
@@ -143,11 +175,12 @@ each item below.
 Pre-deploy checklist, run before shipping any change that lands on the live
 host (not just the first deploy):
 
-- [ ] **Re-verify `php maintenance/update.php` actually runs** on this host
-      before deploying Extension:Mcp. Currently only assumed OK, on the
-      basis that prior extensions required it — see Phase 0 above. This
-      extension changes `extension.json`'s schema (routes, config), which
-      needs `update.php` to register.
-- [ ] Confirm `phase0/probe.php` and `phase0/.well-known/test.json` have
-      been deleted from the live docroot (flagged in Phase 0 above; not yet
-      confirmed done).
+- [x] **Re-verify `php maintenance/update.php` actually runs** on this host
+      before deploying Extension:Mcp — **confirmed 2026-08-24**: ran clean
+      against the live host, `Mcp` loaded without error. Previously only
+      assumed OK, on the basis that prior extensions required it — see
+      Phase 0 above. This extension changes `extension.json`'s schema
+      (routes, config), which needs `update.php` to register.
+- [x] Confirm `phase0/probe.php` has been deleted from the live docroot
+      — **done 2026-08-24**. `phase0/.well-known/test.json` deliberately
+      kept (harmless, no auth surface); not applicable here.
