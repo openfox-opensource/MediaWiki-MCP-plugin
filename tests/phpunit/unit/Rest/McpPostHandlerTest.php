@@ -13,6 +13,7 @@ use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\User\UserIdentityValue;
 use MediaWikiUnitTestCase;
+use Psr\Log\LoggerInterface;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 
@@ -162,5 +163,62 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			);
 			$this->assertSame( 200, $response->getStatusCode() );
 		}
+	}
+
+	public function testSuccessfulPingIsLogged(): void {
+		$logger = $this->createMock( LoggerInterface::class );
+		$logger->expects( $this->once() )
+			->method( 'info' )
+			->with(
+				$this->anything(),
+				$this->callback( static function ( array $context ): bool {
+					return $context['method'] === 'ping'
+						&& $context['tool'] === null
+						&& $context['isError'] === null
+						&& $context['ip'] === '10.0.1.1';
+				} )
+			);
+
+		$handler = new McpPostHandler(
+			$this->createMock( \MediaWiki\Revision\RevisionLookup::class ),
+			$this->createMock( \SearchEngineFactory::class ),
+			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
+			new HashConfig( [
+				'McpAllowedOrigins' => [],
+				'McpRateLimit' => 0,
+				'McpRateLimitWindow' => 60,
+			] ),
+			$this->createMock( IConnectionProvider::class ),
+			new HashBagOStuff(),
+			$logger
+		);
+
+		$this->executeHandler(
+			$handler,
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.1.1' )
+		);
+	}
+
+	public function testOmittedLoggerDefaultsWithoutError(): void {
+		// No explicit logger passed — must fall back to LoggerFactory
+		// rather than fatal on a missing required argument.
+		$handler = $this->newHandler( [ 'McpRateLimit' => 0 ] );
+		$response = $this->executeHandler(
+			$handler,
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.1.2' )
+		);
+		$this->assertSame( 200, $response->getStatusCode() );
 	}
 }

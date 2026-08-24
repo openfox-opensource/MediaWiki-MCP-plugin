@@ -16,12 +16,14 @@ use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\TitleFactory;
+use Psr\Log\LoggerInterface;
 use SearchEngineFactory;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
@@ -44,6 +46,7 @@ final class McpPostHandler extends Handler {
 	private Config $config;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
+	private LoggerInterface $logger;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
@@ -51,7 +54,8 @@ final class McpPostHandler extends Handler {
 		TitleFactory $titleFactory,
 		Config $config,
 		IConnectionProvider $connectionProvider,
-		BagOStuff $rateLimitCache
+		BagOStuff $rateLimitCache,
+		?LoggerInterface $logger = null
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
@@ -59,6 +63,7 @@ final class McpPostHandler extends Handler {
 		$this->config = $config;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
+		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
 	}
 
 	public function needsReadAccess(): bool {
@@ -82,6 +87,8 @@ final class McpPostHandler extends Handler {
 	}
 
 	public function execute() {
+		$startTime = microtime( true );
+
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
 			throw new HttpException( 'Origin not allowed', 403 );
@@ -100,6 +107,7 @@ final class McpPostHandler extends Handler {
 		try {
 			$decoded = $this->decodeBody( $rawBody );
 		} catch ( RpcException $e ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, null );
 		}
 
@@ -122,25 +130,54 @@ final class McpPostHandler extends Handler {
 		}
 
 		$id = $decoded['id'] ?? null;
+		$method = is_string( $decoded['method'] ?? null ) ? $decoded['method'] : null;
+		$toolName = null;
+		if ( $method === 'tools/call' && is_array( $decoded['params'] ?? null )
+			&& is_string( $decoded['params']['name'] ?? null )
+		) {
+			$toolName = $decoded['params']['name'];
+		}
 
 		try {
 			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
 			$result = $dispatcher->dispatch( $decoded, $this->getAuthority() );
 		} catch ( RpcException $e ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, $id );
 		}
 
 		if ( $result === null ) {
 			// Notification, or a response/notification sent by the client.
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			$response = $this->getResponseFactory()->create();
 			$response->setStatus( 202 );
 			$response->setHeader( 'Cache-Control', 'no-store' );
 			return $response;
 		}
 
+		$toolResult = is_array( $result['result'] ?? null ) ? $result['result'] : null;
+		$isError = is_bool( $toolResult['isError'] ?? null ) ? $toolResult['isError'] : null;
+		$this->logRequest( $method, $toolName, $isError, $clientIp, $startTime );
+
 		$response = $this->getResponseFactory()->createJson( [ 'jsonrpc' => '2.0' ] + $result );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;
+	}
+
+	private function logRequest(
+		?string $method,
+		?string $tool,
+		?bool $isError,
+		string $ip,
+		float $startTime
+	): void {
+		$this->logger->info( 'MCP request', [
+			'method' => $method,
+			'tool' => $tool,
+			'isError' => $isError,
+			'ip' => $ip,
+			'durationMs' => (int)round( ( microtime( true ) - $startTime ) * 1000 ),
+		] );
 	}
 
 	private function rpcErrorResponse( RpcException $e, mixed $id ): Response {
