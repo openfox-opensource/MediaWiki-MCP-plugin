@@ -79,6 +79,16 @@ final class GetCategoryMembersTool implements Tool {
 		}
 
 		if ( $lines === [] ) {
+			// A category can have zero members whether or not its
+			// description page exists — MediaWiki categorizes pages
+			// independently of that page — but the two cases still read
+			// very differently to a consumer, so distinguish them rather
+			// than returning identical output for both.
+			if ( !$categoryTitle->exists() ) {
+				return ToolResult::text(
+					"Category \"$categoryText\" has no members, and its description page does not exist."
+				);
+			}
 			return ToolResult::text( "No members found in category \"$categoryText\"." );
 		}
 

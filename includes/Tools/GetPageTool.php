@@ -43,7 +43,10 @@ final class GetPageTool implements Tool {
 				'section' => [
 					'type' => 'integer',
 					'minimum' => 0,
-					'description' => 'Zero-based section index to return instead of the whole page.',
+					'description' => 'Section index to return instead of the whole page, using '
+						. 'MediaWiki\'s native section numbering: 0 is the lead (the text before '
+						. 'the first heading, which may be empty), 1 is the first heading\'s '
+						. 'section, and so on.',
 				],
 			],
 			'required' => [ 'title' ],

@@ -60,6 +60,11 @@ final class SearchPageByPrefixTool implements Tool {
 		$limit = min( $limit, self::MAX_LIMIT );
 
 		$searchEngine = $this->searchEngineFactory->create();
+		// SearchEngine::$limit defaults to 10 and bounds the backend query
+		// itself (completionSearchBackend()), not just the result count —
+		// without this, a $limit above 10 silently returns only the first
+		// 10 backend matches, no error, no indication of the truncation.
+		$searchEngine->setLimitOffset( $limit );
 		$suggestions = $searchEngine->completionSearch( $prefix );
 
 		$lines = [];
