@@ -41,4 +41,29 @@ final class ProtocolVersion {
 		}
 		return $headerValue;
 	}
+
+	/**
+	 * Negotiation for the "initialize" handshake itself, per spec: the
+	 * server echoes the client-requested version if it's supported,
+	 * otherwise responds with its own latest — never a hard failure.
+	 *
+	 * This intentionally ignores the MCP-Protocol-Version *header* and
+	 * never throws. The header is for requests *after* the handshake,
+	 * once a version has actually been negotiated; a client can't know
+	 * what to put there before that. Real clients have been observed
+	 * (Claude connector backend, 2026-08) sending the header on this
+	 * very first request anyway, carrying a version newer than this
+	 * server implements — `negotiate()` would 400 on that and abort the
+	 * handshake before it starts, so `initialize` must use this method
+	 * instead, keyed only off the request body.
+	 *
+	 * @param string|null $requestedVersion The client's params.protocolVersion, or null if absent/non-string.
+	 * @return string The negotiated protocol version.
+	 */
+	public static function negotiateForInitialize( ?string $requestedVersion ): string {
+		if ( $requestedVersion !== null && in_array( $requestedVersion, self::SUPPORTED, true ) ) {
+			return $requestedVersion;
+		}
+		return self::LATEST;
+	}
 }

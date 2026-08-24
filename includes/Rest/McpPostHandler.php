@@ -79,12 +79,6 @@ final class McpPostHandler extends Handler {
 			throw new HttpException( 'Origin not allowed', 403 );
 		}
 
-		// Absent means assume 2025-03-26; unsupported throws 400. Kept as
-		// the one place protocol-version behaviour lives (AGENTS.md).
-		$protocolVersion = ProtocolVersion::negotiate(
-			$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
-		);
-
 		$rawBody = $this->getRequest()->getBody()->getContents();
 		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
 			throw new HttpException( 'Request body too large', 413 );
@@ -94,6 +88,24 @@ final class McpPostHandler extends Handler {
 			$decoded = $this->decodeBody( $rawBody );
 		} catch ( RpcException $e ) {
 			return $this->rpcErrorResponse( $e, null );
+		}
+
+		// The MCP-Protocol-Version header applies to requests *after* the
+		// initialize handshake — a client can't know the negotiated version
+		// before that response comes back. "initialize" itself negotiates
+		// from its own request body instead and never hard-fails (see
+		// ProtocolVersion::negotiateForInitialize). Kept as the one place
+		// protocol-version behaviour lives (AGENTS.md).
+		if ( ( $decoded['method'] ?? null ) === 'initialize' ) {
+			$initializeParams = $decoded['params'] ?? [];
+			$requestedVersion = is_array( $initializeParams ) ? ( $initializeParams['protocolVersion'] ?? null ) : null;
+			$protocolVersion = ProtocolVersion::negotiateForInitialize(
+				is_string( $requestedVersion ) ? $requestedVersion : null
+			);
+		} else {
+			$protocolVersion = ProtocolVersion::negotiate(
+				$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
+			);
 		}
 
 		$id = $decoded['id'] ?? null;
