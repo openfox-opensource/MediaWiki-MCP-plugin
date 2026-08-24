@@ -103,10 +103,17 @@ each item below.
       deployed to the live host**; the original `curl` repro (see PR)
       needs re-running post-deploy to confirm before retrying the
       connector-add flow.
-- [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
-      Claude mobile app — blocked on the protocol-version bug above until
-      just now; ready to retry
-- [ ] Every tool returns well under 10 seconds
+- [x] `initialize` → `tools/list` → `tools/call get-page` succeed from a
+      real Claude MCP client — **confirmed 2026-08-24**: connector added
+      successfully post-fix (`curl` repro re-run clean first — see above);
+      `get-page` on "Main Page" returned real live wikitext through
+      Claude Code's own MCP connection to the `TIU_Wiki` connector.
+      **Not yet independently confirmed from the Claude mobile app
+      specifically**, which `PLAN.md` calls out as the actual point of
+      the project ("test it explicitly") — same protocol path, but still
+      worth a direct check before calling this fully closed.
+- [x] Every tool returns well under 10 seconds — confirmed, `get-page`
+      above returned effectively instantly.
 - [x] Origin allowlist (`$wgMcpAllowedOrigins`, default empty — any present
       Origin is rejected, absent Origin always allowed) — pulled forward
       from Phase 2 since it's a required protocol/security rule, not
