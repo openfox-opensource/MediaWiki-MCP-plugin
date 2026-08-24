@@ -43,7 +43,9 @@ final class GetPageTool implements Tool {
 				'section' => [
 					'type' => 'integer',
 					'minimum' => 0,
-					'description' => 'Zero-based section index to return instead of the whole page.',
+					'description' => 'Section index to return instead of the whole page. '
+						. '0 = lead (text before the first heading; may be empty), '
+						. '1..N = heading sections in order.',
 				],
 			],
 			'required' => [ 'title' ],

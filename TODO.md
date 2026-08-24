@@ -23,8 +23,11 @@ each item below.
       session. ⚠️ **Re-check it actually runs before deploying Extension:Mcp**
       (`extension.json` schema changes need it) — see
       [Deployment](#deployment) below.
-- [ ] **Delete `probe.php` and `.well-known/test.json` from the live
-      docroot** now that results are recorded — `probe.php` has no auth
+- [x] **Delete `probe.php` from the live docroot** now that results are
+      recorded — `probe.php` had no auth. **Done 2026-08-24.**
+      `.well-known/test.json` deliberately left in place (harmless static
+      JSON, no auth surface, may be reused for Phase 3's `.well-known/`
+      reachability needs).
 - [x] Confirm whether Composer is available on the host — confirmed available
       over SSH. **Known caveat:** web-served PHP (PHP-FPM) can run under a
       different `PATH`/environment than an SSH shell, so SSH-confirmed
@@ -68,13 +71,86 @@ each item below.
       install`, see `DEV-SETUP.md`. Not the same as the item below: this is
       local test-framework execution (no real wiki content, no HTTP, no
       WAF), not a live deployment.
-- [ ] Run `php maintenance/update.php` on the host to register the route,
+- [x] Run `php maintenance/update.php` on the host to register the route,
       then `npx @modelcontextprotocol/inspector --cli <url> --method
-      tools/list` from a dev machine — **still not run against a live
-      MediaWiki install.**
-- [ ] `initialize` → `tools/list` → `tools/call get-page` succeed from the
-      Claude mobile app
-- [ ] Every tool returns well under 10 seconds
+      tools/list` from a dev machine — **done 2026-08-24**: `update.php`
+      ran clean (no schema changes, sanity-checked extension load);
+      Inspector `tools/list` against `https://wiki.example/
+      rest.php/mcp/v0` returned all 6 tools with correct schemas
+      (`--transport http`, not `streamable-http` — the Inspector CLI's
+      flag name doesn't match the spec's transport name). `tools/call
+      get-page` against a real page also verified working end-to-end.
+- [x] Found and fixed during live verification: `initialize` negotiated
+      its protocol version from the `MCP-Protocol-Version` *header* only,
+      hard-failing with `400` on any value outside
+      `['2025-03-26','2025-06-18']`. Claude's connector backend sends
+      `MCP-Protocol-Version: 2026-07-28` on its very first request (ahead
+      of what this server implements), which 400'd and made Claude's
+      client fall back to failed OAuth discovery instead of proceeding
+      unauthenticated — surfacing as a "couldn't register with sign-in
+      service" error when adding the connector. Root-caused via host
+      access-log correlation (Anthropic backend IPs, UA `python-httpx`)
+      and reproduced directly with `curl` before fixing. Fix: `initialize`
+      now negotiates from its own request body's `protocolVersion` (per
+      spec) via `ProtocolVersion::negotiateForInitialize()`, echoing a
+      supported value or falling back to this server's latest — never a
+      hard failure. The header-based `negotiate()` still applies to all
+      other (post-handshake) methods. New coverage:
+      `tests/phpunit/unit/Protocol/ProtocolVersionTest.php` (7 tests,
+      including the exact `2026-07-28` case), verified passing against
+      the real MediaWiki test runner alongside the existing
+      `DispatcherTest` (22/22 total). Deployed and confirmed live —
+      `curl` repro with `MCP-Protocol-Version: 2026-07-28` now returns
+      `200` with `protocolVersion: "2025-06-18"` in the result.
+- [x] `initialize` → `tools/list` → `tools/call get-page` succeed from a
+      real Claude MCP client — **confirmed 2026-08-24** two ways: (1)
+      through Claude Code's own MCP connection to the `TIU_Wiki`
+      connector, and (2) from the **Claude mobile app itself**, which is
+      `PLAN.md`'s actual point-of-the-project exit criterion — see the
+      field-test note below.
+- [x] Every tool returns well under 10 seconds — confirmed, effectively
+      instant on every call observed, including the mobile field test.
+- [x] **Live mobile-app field test found 4 correctness bugs; all fixed and
+      confirmed live 2026-08-24.** Someone ran all 6 tools from the phone
+      with adversarial inputs (limits above/below default, nonexistent
+      pages, malformed titles, cross-checking revision content against
+      edit summaries). Findings and resolution:
+      1. `search-page-by-prefix` silently capped results at 10 regardless
+         of `limit` — `SearchEngine::$limit` defaults to 10 and bounds the
+         backend query itself, but the tool never called
+         `setLimitOffset()` before `completionSearch()`. **Fixed**: now
+         does, matching `search-page`'s existing pattern. Confirmed live:
+         `limit=15` on prefix `T` now returns 13 results including the
+         page that was silently missing before.
+      2. `get-page`'s `section` schema description claimed "zero-based"
+         indexing; behaviour is MediaWiki-native (0 = lead, may be empty;
+         1 = first heading). **Fixed**: description corrected to
+         "0 = lead (text before the first heading; may be empty), 1..N =
+         heading sections in order" — wording matched to another
+         MediaWiki MCP connector's already-proven phrasing for the same
+         parameter. Confirmed live via direct `tools/list` `curl`. (A
+         stale schema observed in one Claude session afterward was
+         client-side caching, not a server bug — expected, since this
+         server's `capabilities` response declares
+         `{"tools":{"listChanged":false}}`, telling clients the tool list
+         won't change and it's safe to cache for the session.)
+      3. Revision timestamps returned raw `TS_MW` (`20260329132318`)
+         instead of ISO 8601, forcing consumers into string surgery.
+         **Fixed in two passes** — `get-page-history`'s
+         `describeRevision()` first, then `get-revision` separately (a
+         second, distinct code path missed the first time). Both now use
+         `wfTimestamp( TS_ISO_8601, ... )`; confirmed live, and the
+         formatted values matched the original raw ones digit-for-digit
+         (no precision lost in translation).
+      4. `search-page` snippets weren't HTML-entity-decoded (`&#039;`
+         instead of `'`). **Fixed**: `html_entity_decode()` added after
+         `strip_tags()`. Confirmed live.
+      Also fixed proactively (not from the field test, but same root
+      cause of "identical output for two different states"):
+      `get-category-members` now distinguishes a category with zero
+      members whose description page doesn't exist from one that exists
+      with zero members, instead of returning identical text for both.
+      No regressions found across two full re-verification passes.
 - [x] Origin allowlist (`$wgMcpAllowedOrigins`, default empty — any present
       Origin is rejected, absent Origin always allowed) — pulled forward
       from Phase 2 since it's a required protocol/security rule, not
@@ -132,8 +208,8 @@ each item below.
 - [x] Does 20i's WAF pass JSON-RPC POST bodies to `/rest.php/mcp/v0`?
       — Probed against `probe.php` in the docroot (not the real route yet,
       since that doesn't exist until Phase 1 code lands); passed cleanly.
-      Re-confirm against the actual `/rest.php/mcp/v0` route once it's
-      registered, in case the WAF treats `rest.php` differently.
+      **Re-confirmed against the actual `/rest.php/mcp/v0` route
+      2026-08-24**: `200 OK` with a valid JSON-RPC response. Not blocked.
 - [ ] Is the request-headers beta available on the Claude plan in use?
 - [ ] Restrict the endpoint to content namespaces, or allowlist in config?
 - [ ] Per-user attribution for edits, or a single service identity?
@@ -143,11 +219,12 @@ each item below.
 Pre-deploy checklist, run before shipping any change that lands on the live
 host (not just the first deploy):
 
-- [ ] **Re-verify `php maintenance/update.php` actually runs** on this host
-      before deploying Extension:Mcp. Currently only assumed OK, on the
-      basis that prior extensions required it — see Phase 0 above. This
-      extension changes `extension.json`'s schema (routes, config), which
-      needs `update.php` to register.
-- [ ] Confirm `phase0/probe.php` and `phase0/.well-known/test.json` have
-      been deleted from the live docroot (flagged in Phase 0 above; not yet
-      confirmed done).
+- [x] **Re-verify `php maintenance/update.php` actually runs** on this host
+      before deploying Extension:Mcp — **confirmed 2026-08-24**: ran clean
+      against the live host, `Mcp` loaded without error. Previously only
+      assumed OK, on the basis that prior extensions required it — see
+      Phase 0 above. This extension changes `extension.json`'s schema
+      (routes, config), which needs `update.php` to register.
+- [x] Confirm `phase0/probe.php` has been deleted from the live docroot
+      — **done 2026-08-24**. `phase0/.well-known/test.json` deliberately
+      kept (harmless, no auth surface); not applicable here.
