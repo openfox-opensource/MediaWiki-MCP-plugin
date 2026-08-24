@@ -89,13 +89,19 @@ final class McpPostHandler extends Handler {
 	public function execute() {
 		$startTime = microtime( true );
 
+		// Resolved up front so that every exit point below — including the
+		// two that reject before the body is even read — can be logged with
+		// the caller's IP.
+		$clientIp = $this->getSession()->getRequest()->getIP();
+
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
 			throw new HttpException( 'Origin not allowed', 403 );
 		}
 
-		$clientIp = $this->getSession()->getRequest()->getIP();
 		if ( $this->isRateLimited( $clientIp ) ) {
+			$this->logRequest( null, null, null, $clientIp, $startTime );
 			throw new HttpException( 'Too many requests', 429 );
 		}
 
@@ -112,24 +118,6 @@ final class McpPostHandler extends Handler {
 			return $this->rpcErrorResponse( $e, null );
 		}
 
-		// The MCP-Protocol-Version header applies to requests *after* the
-		// initialize handshake — a client can't know the negotiated version
-		// before that response comes back. "initialize" itself negotiates
-		// from its own request body instead and never hard-fails (see
-		// ProtocolVersion::negotiateForInitialize). Kept as the one place
-		// protocol-version behaviour lives (AGENTS.md).
-		if ( ( $decoded['method'] ?? null ) === 'initialize' ) {
-			$initializeParams = $decoded['params'] ?? [];
-			$requestedVersion = is_array( $initializeParams ) ? ( $initializeParams['protocolVersion'] ?? null ) : null;
-			$protocolVersion = ProtocolVersion::negotiateForInitialize(
-				is_string( $requestedVersion ) ? $requestedVersion : null
-			);
-		} else {
-			$protocolVersion = ProtocolVersion::negotiate(
-				$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
-			);
-		}
-
 		$id = $decoded['id'] ?? null;
 		$method = is_string( $decoded['method'] ?? null ) ? $decoded['method'] : null;
 		$toolName = null;
@@ -137,6 +125,34 @@ final class McpPostHandler extends Handler {
 			&& is_string( $decoded['params']['name'] ?? null )
 		) {
 			$toolName = $decoded['params']['name'];
+		}
+
+		// The MCP-Protocol-Version header applies to requests *after* the
+		// initialize handshake — a client can't know the negotiated version
+		// before that response comes back. "initialize" itself negotiates
+		// from its own request body instead and never hard-fails (see
+		// ProtocolVersion::negotiateForInitialize). Kept as the one place
+		// protocol-version behaviour lives (AGENTS.md).
+		//
+		// Only the logging wrapper below is new: negotiate() throws a 400 on
+		// an unsupported header, which must be logged like every other exit.
+		try {
+			if ( ( $decoded['method'] ?? null ) === 'initialize' ) {
+				$initializeParams = $decoded['params'] ?? [];
+				$requestedVersion = is_array( $initializeParams )
+					? ( $initializeParams['protocolVersion'] ?? null )
+					: null;
+				$protocolVersion = ProtocolVersion::negotiateForInitialize(
+					is_string( $requestedVersion ) ? $requestedVersion : null
+				);
+			} else {
+				$protocolVersion = ProtocolVersion::negotiate(
+					$this->getRequest()->getHeaderLine( 'MCP-Protocol-Version' ) ?: null
+				);
+			}
+		} catch ( HttpException $e ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+			throw $e;
 		}
 
 		try {

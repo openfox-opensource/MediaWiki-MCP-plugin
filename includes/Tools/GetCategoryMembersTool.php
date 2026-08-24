@@ -73,28 +73,50 @@ final class GetCategoryMembersTool implements Tool {
 		if ( !is_string( $offset ) ) {
 			return ToolResult::error( '"offset" must be a string.' );
 		}
+		// The cursor is a hex-encoded cl_sortkey (see fetchMembers()). Reject
+		// anything that isn't a well-formed pair-wise hex string rather than
+		// letting hex2bin() return false and silently restart from the top.
+		if ( $offset !== '' && !preg_match( '/^(?:[0-9a-fA-F]{2})+$/D', $offset ) ) {
+			return ToolResult::error(
+				'"offset" must be a continuation cursor returned by a previous response.'
+			);
+		}
+		$offsetSortkey = $offset === '' ? '' : (string)hex2bin( $offset );
 
 		$categoryTitle = $this->titleFactory->newFromText( $categoryText, NS_CATEGORY );
 		if ( $categoryTitle === null ) {
 			return ToolResult::error( "Invalid category name: $categoryText" );
 		}
 
-		[ $lines, $lastSortkey, $hasMore ] = $this->fetchMembers( $categoryTitle, $limit, $offset, $authority );
+		[ $lines, $lastSortkey, $hasMore ] = $this->fetchMembers(
+			$categoryTitle, $limit, $offsetSortkey, $authority
+		);
 
 		if ( $lastSortkey === null ) {
 			return ToolResult::text( "No members found in category \"$categoryText\"." );
 		}
 
+		// Nothing visible *and* no further pages: report exactly what a
+		// genuinely empty category reports, so an unprivileged caller can't
+		// tell a restricted category from an empty one. When more pages
+		// remain the "(no visible members…)" + continuation footer below is
+		// kept — the client structurally needs the cursor to keep paging.
+		if ( $lines === [] && !$hasMore ) {
+			return ToolResult::text( "No members found in category \"$categoryText\"." );
+		}
+
 		$header = $categoryTitle->getPrefixedText() . ":\n";
 		$body = $lines !== [] ? implode( "\n", $lines ) : '(no visible members on this page)';
-		$footer = $hasMore ? "\n\n[More members available. Continue with offset=\"$lastSortkey\"]" : '';
+		$cursor = bin2hex( $lastSortkey );
+		$footer = $hasMore ? "\n\n[More members available. Continue with offset=\"$cursor\"]" : '';
 
 		return ToolResult::text( $header . $body . $footer );
 	}
 
 	/**
-	 * Fetch up to $limit category members starting after $offset (a raw
-	 * cl_sortkey, or '' for the start). Queries categorylinks directly
+	 * Fetch up to $limit category members starting after $offset (a decoded
+	 * raw cl_sortkey, or '' for the start; the cursor exposed to clients is
+	 * the hex encoding of it). Queries categorylinks directly
 	 * instead of using Category::getMembers(), which doesn't expose
 	 * cl_sortkey and so can't produce a continuation cursor.
 	 *

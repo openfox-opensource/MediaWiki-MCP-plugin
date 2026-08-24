@@ -52,6 +52,10 @@ class GetCategoryMembersToolTest extends MediaWikiIntegrationTestCase {
 		$this->assertMatchesRegularExpression( '/offset="([^"]+)"/', $firstText, $firstText );
 		preg_match( '/offset="([^"]+)"/', $firstText, $matches );
 		$cursor = $matches[1];
+		// The cursor is a hex-encoded cl_sortkey: raw binary sortkey bytes
+		// would be mangled to U+FFFD by the REST JSON encoder under an ICU
+		// collation, corrupting the client's continuation point.
+		$this->assertMatchesRegularExpression( '/^(?:[0-9a-f]{2})+$/', $cursor );
 
 		$secondPage = $tool->execute(
 			[ 'category' => $category, 'limit' => 2, 'offset' => $cursor ],
@@ -83,5 +87,28 @@ class GetCategoryMembersToolTest extends MediaWikiIntegrationTestCase {
 		$text = $result['content'][0]['text'];
 		$this->assertStringContainsString( 'no visible members', $text );
 		$this->assertStringContainsString( 'More members available', $text );
+	}
+
+	public function testFullyUnreadableLastPageIsIndistinguishableFromAnEmptyCategory(): void {
+		$category = 'PermTerminalTest-' . __FUNCTION__;
+		$this->insertPage( 'SecretA-' . __FUNCTION__, "[[Category:$category]]" );
+		$this->insertPage( 'SecretB-' . __FUNCTION__, "[[Category:$category]]" );
+		$this->runJobs();
+
+		$blindAuthority = new SimpleAuthority( new UserIdentityValue( 0, 'Blind' ), [] );
+
+		// A limit large enough to cover every member in one page: nothing is
+		// visible and there is no next page, so the response must not leak
+		// that the category has content at all.
+		$result = $this->newTool()->execute(
+			[ 'category' => $category, 'limit' => 50 ],
+			$blindAuthority
+		)->toArray();
+
+		$this->assertFalse( $result['isError'] );
+		$text = $result['content'][0]['text'];
+		$this->assertSame( "No members found in category \"$category\".", $text );
+		$this->assertStringNotContainsString( 'no visible members', $text );
+		$this->assertStringNotContainsString( 'More members available', $text );
 	}
 }

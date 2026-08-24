@@ -24,7 +24,11 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 	use HandlerTestTrait;
 
-	private function newHandler( array $configOverrides = [], ?HashBagOStuff $cache = null ): McpPostHandler {
+	private function newHandler(
+		array $configOverrides = [],
+		?HashBagOStuff $cache = null,
+		?LoggerInterface $logger = null
+	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
 			'McpRateLimit' => 3,
@@ -37,8 +41,25 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			$config,
 			$this->createMock( IConnectionProvider::class ),
-			$cache ?? new HashBagOStuff()
+			$cache ?? new HashBagOStuff(),
+			$logger
 		);
+	}
+
+	/**
+	 * A logger mock that appends every info() context to $contexts, so a test
+	 * can assert on log calls made on a path that also throws.
+	 *
+	 * @param array<int,array> &$contexts
+	 */
+	private function newCapturingLogger( array &$contexts ): LoggerInterface {
+		$logger = $this->createMock( LoggerInterface::class );
+		$logger->method( 'info' )
+			->willReturnCallback( static function ( $message, array $context = [] ) use ( &$contexts ): void {
+				$contexts[] = $context;
+			} );
+
+		return $logger;
 	}
 
 	private function newRequest(): RequestData {
@@ -253,6 +274,114 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
 			$this->newSessionFromIp( '10.0.1.3' )
 		);
+	}
+
+	public function testUnsupportedProtocolVersionIsLoggedAndRejectedWith400(): void {
+		$contexts = [];
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'MCP-Protocol-Version' => '1999-01-01',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$exception = null;
+		try {
+			$this->executeHandler(
+				$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+				$request,
+				[],
+				[],
+				[],
+				[],
+				new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+				$this->newSessionFromIp( '10.0.1.4' )
+			);
+		} catch ( HttpException $e ) {
+			$exception = $e;
+		}
+
+		$this->assertInstanceOf( HttpException::class, $exception );
+		$this->assertSame( 400, $exception->getCode() );
+		$this->assertCount( 1, $contexts );
+		$this->assertSame( 'ping', $contexts[0]['method'] );
+		$this->assertNull( $contexts[0]['tool'] );
+		$this->assertNull( $contexts[0]['isError'] );
+		$this->assertSame( '10.0.1.4', $contexts[0]['ip'] );
+	}
+
+	public function testDisallowedOriginIsLoggedAndRejectedWith403(): void {
+		$contexts = [];
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Origin' => 'https://not-allowed.example',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$exception = null;
+		try {
+			$this->executeHandler(
+				$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+				$request,
+				[],
+				[],
+				[],
+				[],
+				new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+				$this->newSessionFromIp( '10.0.1.5' )
+			);
+		} catch ( HttpException $e ) {
+			$exception = $e;
+		}
+
+		$this->assertInstanceOf( HttpException::class, $exception );
+		$this->assertSame( 403, $exception->getCode() );
+		$this->assertCount( 1, $contexts );
+		$this->assertNull( $contexts[0]['method'] );
+		$this->assertSame( '10.0.1.5', $contexts[0]['ip'] );
+	}
+
+	public function testRateLimitedRequestIsLogged(): void {
+		$contexts = [];
+		$cache = new HashBagOStuff();
+		$session = $this->newSessionFromIp( '10.0.1.6' );
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+
+		// The first request uses up the single allowed slot; the second trips
+		// the limiter and must still be logged before the 429 is thrown.
+		$exception = null;
+		for ( $i = 0; $i < 2; $i++ ) {
+			try {
+				$this->executeHandler(
+					$this->newHandler(
+						[ 'McpRateLimit' => 1 ],
+						$cache,
+						$this->newCapturingLogger( $contexts )
+					),
+					$this->newRequest(),
+					[],
+					[],
+					[],
+					[],
+					$authority,
+					$session
+				);
+			} catch ( HttpException $e ) {
+				$exception = $e;
+			}
+		}
+
+		$this->assertInstanceOf( HttpException::class, $exception );
+		$this->assertSame( 429, $exception->getCode() );
+		$this->assertCount( 2, $contexts );
+		$this->assertSame( 'ping', $contexts[0]['method'] );
+		$this->assertNull( $contexts[1]['method'] );
+		$this->assertSame( '10.0.1.6', $contexts[1]['ip'] );
 	}
 
 	public function testOmittedLoggerDefaultsWithoutError(): void {

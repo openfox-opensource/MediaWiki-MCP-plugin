@@ -53,4 +53,28 @@ class GetCategoryMembersToolTest extends MediaWikiUnitTestCase {
 		$this->assertTrue( $result['isError'] );
 		$this->assertStringContainsString( 'offset', $result['content'][0]['text'] );
 	}
+
+	/**
+	 * The cursor is a hex-encoded cl_sortkey; anything else must be rejected
+	 * outright rather than hex2bin()'d into false and silently treated as
+	 * "start from the beginning".
+	 *
+	 * @dataProvider provideMalformedOffsets
+	 */
+	public function testMalformedHexOffsetIsAnError( string $offset ): void {
+		$result = $this->newTool()
+			->execute( [ 'category' => 'Foo', 'offset' => $offset ], $this->newAuthority() )
+			->toArray();
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'offset', $result['content'][0]['text'] );
+	}
+
+	public static function provideMalformedOffsets(): array {
+		return [
+			'not hex at all' => [ 'not-a-cursor' ],
+			'odd number of hex digits' => [ 'abc' ],
+			'hex with a trailing newline' => [ "4142\n" ],
+			'hex with whitespace' => [ '41 42' ],
+		];
+	}
 }
