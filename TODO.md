@@ -99,21 +99,58 @@ each item below.
       `tests/phpunit/unit/Protocol/ProtocolVersionTest.php` (7 tests,
       including the exact `2026-07-28` case), verified passing against
       the real MediaWiki test runner alongside the existing
-      `DispatcherTest` (22/22 total). Fix pushed — see PR #2. **Not yet
-      deployed to the live host**; the original `curl` repro (see PR)
-      needs re-running post-deploy to confirm before retrying the
-      connector-add flow.
+      `DispatcherTest` (22/22 total). Deployed and confirmed live —
+      `curl` repro with `MCP-Protocol-Version: 2026-07-28` now returns
+      `200` with `protocolVersion: "2025-06-18"` in the result.
 - [x] `initialize` → `tools/list` → `tools/call get-page` succeed from a
-      real Claude MCP client — **confirmed 2026-08-24**: connector added
-      successfully post-fix (`curl` repro re-run clean first — see above);
-      `get-page` on "Main Page" returned real live wikitext through
-      Claude Code's own MCP connection to the `TIU_Wiki` connector.
-      **Not yet independently confirmed from the Claude mobile app
-      specifically**, which `PLAN.md` calls out as the actual point of
-      the project ("test it explicitly") — same protocol path, but still
-      worth a direct check before calling this fully closed.
-- [x] Every tool returns well under 10 seconds — confirmed, `get-page`
-      above returned effectively instantly.
+      real Claude MCP client — **confirmed 2026-08-24** two ways: (1)
+      through Claude Code's own MCP connection to the `TIU_Wiki`
+      connector, and (2) from the **Claude mobile app itself**, which is
+      `PLAN.md`'s actual point-of-the-project exit criterion — see the
+      field-test note below.
+- [x] Every tool returns well under 10 seconds — confirmed, effectively
+      instant on every call observed, including the mobile field test.
+- [x] **Live mobile-app field test found 4 correctness bugs; all fixed and
+      confirmed live 2026-08-24.** Someone ran all 6 tools from the phone
+      with adversarial inputs (limits above/below default, nonexistent
+      pages, malformed titles, cross-checking revision content against
+      edit summaries). Findings and resolution:
+      1. `search-page-by-prefix` silently capped results at 10 regardless
+         of `limit` — `SearchEngine::$limit` defaults to 10 and bounds the
+         backend query itself, but the tool never called
+         `setLimitOffset()` before `completionSearch()`. **Fixed**: now
+         does, matching `search-page`'s existing pattern. Confirmed live:
+         `limit=15` on prefix `T` now returns 13 results including the
+         page that was silently missing before.
+      2. `get-page`'s `section` schema description claimed "zero-based"
+         indexing; behaviour is MediaWiki-native (0 = lead, may be empty;
+         1 = first heading). **Fixed**: description corrected to
+         "0 = lead (text before the first heading; may be empty), 1..N =
+         heading sections in order" — wording matched to another
+         MediaWiki MCP connector's already-proven phrasing for the same
+         parameter. Confirmed live via direct `tools/list` `curl`. (A
+         stale schema observed in one Claude session afterward was
+         client-side caching, not a server bug — expected, since this
+         server's `capabilities` response declares
+         `{"tools":{"listChanged":false}}`, telling clients the tool list
+         won't change and it's safe to cache for the session.)
+      3. Revision timestamps returned raw `TS_MW` (`20260329132318`)
+         instead of ISO 8601, forcing consumers into string surgery.
+         **Fixed in two passes** — `get-page-history`'s
+         `describeRevision()` first, then `get-revision` separately (a
+         second, distinct code path missed the first time). Both now use
+         `wfTimestamp( TS_ISO_8601, ... )`; confirmed live, and the
+         formatted values matched the original raw ones digit-for-digit
+         (no precision lost in translation).
+      4. `search-page` snippets weren't HTML-entity-decoded (`&#039;`
+         instead of `'`). **Fixed**: `html_entity_decode()` added after
+         `strip_tags()`. Confirmed live.
+      Also fixed proactively (not from the field test, but same root
+      cause of "identical output for two different states"):
+      `get-category-members` now distinguishes a category with zero
+      members whose description page doesn't exist from one that exists
+      with zero members, instead of returning identical text for both.
+      No regressions found across two full re-verification passes.
 - [x] Origin allowlist (`$wgMcpAllowedOrigins`, default empty — any present
       Origin is rejected, absent Origin always allowed) — pulled forward
       from Phase 2 since it's a required protocol/security rule, not
