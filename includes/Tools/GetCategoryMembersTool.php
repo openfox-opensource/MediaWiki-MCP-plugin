@@ -79,17 +79,24 @@ final class GetCategoryMembersTool implements Tool {
 		}
 
 		if ( $lines === [] ) {
-			// A category can have zero members whether or not its
-			// description page exists — MediaWiki categorizes pages
-			// independently of that page — but the two cases still read
-			// very differently to a consumer, so distinguish them rather
-			// than returning identical output for both.
-			if ( !$categoryTitle->exists() ) {
+			// $lines is only what survived the read-permission filter above
+			// — it can be empty either because the category truly has no
+			// members, or because it has members that are all unreadable
+			// by this Authority. Never assert "no members"; only "no
+			// visible members" is actually established here.
+			//
+			// Likewise, checking exists() alone would leak a restricted
+			// page's existence to a requester who can't read it, so
+			// "doesn't exist" and "exists but unreadable" collapse into
+			// the same response — matching GetPageTool::execute()'s "same
+			// message whether missing or unreadable" pattern.
+			if ( !$categoryTitle->exists() || !$authority->definitelyCan( 'read', $categoryTitle ) ) {
 				return ToolResult::text(
-					"Category \"$categoryText\" has no members, and its description page does not exist."
+					"Category \"$categoryText\" has no visible members, and its description "
+						. 'page does not exist or is not accessible.'
 				);
 			}
-			return ToolResult::text( "No members found in category \"$categoryText\"." );
+			return ToolResult::text( "No visible members found in category \"$categoryText\"." );
 		}
 
 		return ToolResult::text( $categoryTitle->getPrefixedText() . ":\n" . implode( "\n", $lines ) );
