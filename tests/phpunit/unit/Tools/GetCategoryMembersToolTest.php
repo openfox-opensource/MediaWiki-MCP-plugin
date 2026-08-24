@@ -55,9 +55,9 @@ class GetCategoryMembersToolTest extends MediaWikiUnitTestCase {
 	}
 
 	/**
-	 * The cursor is a hex-encoded cl_sortkey; anything else must be rejected
-	 * outright rather than hex2bin()'d into false and silently treated as
-	 * "start from the beginning".
+	 * The cursor is "<hex-encoded cl_sortkey>:<cl_from>"; anything else must
+	 * be rejected outright rather than hex2bin()'d/cast into garbage and
+	 * silently treated as "start from the beginning".
 	 *
 	 * @dataProvider provideMalformedOffsets
 	 */
@@ -72,9 +72,12 @@ class GetCategoryMembersToolTest extends MediaWikiUnitTestCase {
 	public static function provideMalformedOffsets(): array {
 		return [
 			'not hex at all' => [ 'not-a-cursor' ],
-			'odd number of hex digits' => [ 'abc' ],
-			'hex with a trailing newline' => [ "4142\n" ],
-			'hex with whitespace' => [ '41 42' ],
+			'odd number of hex digits' => [ 'abc:1' ],
+			'hex with a trailing newline' => [ "4142:1\n" ],
+			'hex with whitespace' => [ '41 42:1' ],
+			'missing cl_from tie-breaker' => [ '4142' ],
+			'non-numeric cl_from' => [ '4142:abc' ],
+			'missing sortkey half' => [ ':1' ],
 		];
 	}
 }

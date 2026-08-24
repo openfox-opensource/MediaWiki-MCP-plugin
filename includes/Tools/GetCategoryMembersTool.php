@@ -73,23 +73,29 @@ final class GetCategoryMembersTool implements Tool {
 		if ( !is_string( $offset ) ) {
 			return ToolResult::error( '"offset" must be a string.' );
 		}
-		// The cursor is a hex-encoded cl_sortkey (see fetchMembers()). Reject
-		// anything that isn't a well-formed pair-wise hex string rather than
-		// letting hex2bin() return false and silently restart from the top.
-		if ( $offset !== '' && !preg_match( '/^(?:[0-9a-fA-F]{2})+$/D', $offset ) ) {
+		// The cursor is "<hex-encoded cl_sortkey>:<cl_from>" — cl_from is a
+		// tie-breaker (see fetchMembers()'s ORDER BY): cl_sortkey alone isn't
+		// unique, so a page boundary landing on a group of members that share
+		// a sortkey (e.g. several pages using the same explicit sort key)
+		// would otherwise skip every tied row after the first one examined.
+		// Reject anything that isn't well-formed rather than letting
+		// hex2bin() return false / (int) coerce garbage and silently
+		// restart or misbehave.
+		if ( $offset !== '' && !preg_match( '/^((?:[0-9a-fA-F]{2})+):([0-9]+)$/D', $offset, $offsetParts ) ) {
 			return ToolResult::error(
 				'"offset" must be a continuation cursor returned by a previous response.'
 			);
 		}
-		$offsetSortkey = $offset === '' ? '' : (string)hex2bin( $offset );
+		$offsetSortkey = $offset === '' ? '' : (string)hex2bin( $offsetParts[1] );
+		$offsetFrom = $offset === '' ? 0 : (int)$offsetParts[2];
 
 		$categoryTitle = $this->titleFactory->newFromText( $categoryText, NS_CATEGORY );
 		if ( $categoryTitle === null ) {
 			return ToolResult::error( "Invalid category name: $categoryText" );
 		}
 
-		[ $lines, $lastSortkey, $hasMore ] = $this->fetchMembers(
-			$categoryTitle, $limit, $offsetSortkey, $authority
+		[ $lines, $lastSortkey, $lastFrom, $hasMore ] = $this->fetchMembers(
+			$categoryTitle, $limit, $offset !== '', $offsetSortkey, $offsetFrom, $authority
 		);
 
 		if ( $lastSortkey === null ) {
@@ -107,41 +113,61 @@ final class GetCategoryMembersTool implements Tool {
 
 		$header = $categoryTitle->getPrefixedText() . ":\n";
 		$body = $lines !== [] ? implode( "\n", $lines ) : '(no visible members on this page)';
-		$cursor = bin2hex( $lastSortkey );
+		$cursor = bin2hex( $lastSortkey ) . ':' . $lastFrom;
 		$footer = $hasMore ? "\n\n[More members available. Continue with offset=\"$cursor\"]" : '';
 
 		return ToolResult::text( $header . $body . $footer );
 	}
 
 	/**
-	 * Fetch up to $limit category members starting after $offset (a decoded
-	 * raw cl_sortkey, or '' for the start; the cursor exposed to clients is
-	 * the hex encoding of it). Queries categorylinks directly
-	 * instead of using Category::getMembers(), which doesn't expose
-	 * cl_sortkey and so can't produce a continuation cursor.
+	 * Fetch up to $limit category members starting after ($offsetSortkey,
+	 * $offsetFrom) — a decoded raw cl_sortkey plus its cl_from tie-breaker,
+	 * ignored when $hasOffset is false (the first page). The cursor exposed
+	 * to clients is "<hex cl_sortkey>:<cl_from>". Queries categorylinks
+	 * directly instead of using Category::getMembers(), which doesn't
+	 * expose cl_sortkey and so can't produce a continuation cursor.
 	 *
-	 * Returns a 3-tuple: the visible member titles; the sortkey of the last
-	 * *examined* row, or null if the category had no members past $offset
-	 * (distinct from all examined rows being permission-filtered out of the
-	 * first element); and whether more members exist beyond it.
+	 * Orders and continues by (cl_sortkey, cl_from) as a composite key, not
+	 * cl_sortkey alone: cl_sortkey isn't unique (e.g. several pages sharing
+	 * an explicit `[[Category:Foo|SameKey]]` sort key), so a page boundary
+	 * landing inside such a tied group would otherwise permanently skip
+	 * every tied row after the first one examined on the earlier page —
+	 * cl_from (unique per row) makes the ordering total.
 	 *
-	 * @return array{0: string[], 1: string|null, 2: bool}
+	 * Returns a 4-tuple: the visible member titles; the sortkey of the last
+	 * *examined* row, or null if the category had no members past the
+	 * offset (distinct from all examined rows being permission-filtered out
+	 * of the first element); that row's cl_from; and whether more members
+	 * exist beyond it.
+	 *
+	 * @return array{0: string[], 1: string|null, 2: int|null, 3: bool}
 	 */
-	private function fetchMembers( Title $categoryTitle, int $limit, string $offset, Authority $authority ): array {
+	private function fetchMembers(
+		Title $categoryTitle,
+		int $limit,
+		bool $hasOffset,
+		string $offsetSortkey,
+		int $offsetFrom,
+		Authority $authority
+	): array {
 		$dbr = $this->connectionProvider->getReplicaDatabase();
 		$queryBuilder = $dbr->newSelectQueryBuilder()
-			->select( [ 'page_namespace', 'page_title', 'cl_sortkey' ] )
+			->select( [ 'page_namespace', 'page_title', 'cl_sortkey', 'cl_from' ] )
 			->from( 'categorylinks' )
 			->join( 'page', null, [ 'cl_from = page_id' ] )
 			->where( [ 'cl_to' => $categoryTitle->getDBkey() ] )
-			->orderBy( 'cl_sortkey' )
+			->orderBy( [ 'cl_sortkey', 'cl_from' ] )
 			->limit( $limit + 1 );
-		if ( $offset !== '' ) {
-			$queryBuilder->andWhere( $dbr->expr( 'cl_sortkey', '>', $offset ) );
+		if ( $hasOffset ) {
+			$queryBuilder->andWhere( $dbr->buildComparison( '>', [
+				'cl_sortkey' => $offsetSortkey,
+				'cl_from' => $offsetFrom,
+			] ) );
 		}
 
 		$lines = [];
 		$lastSortkey = null;
+		$lastFrom = null;
 		$hasMore = false;
 		$examined = 0;
 
@@ -152,12 +178,13 @@ final class GetCategoryMembersTool implements Tool {
 				break;
 			}
 			$lastSortkey = $row->cl_sortkey;
+			$lastFrom = (int)$row->cl_from;
 			$memberTitle = $this->titleFactory->makeTitle( (int)$row->page_namespace, $row->page_title );
 			if ( $authority->definitelyCan( 'read', $memberTitle ) ) {
 				$lines[] = $memberTitle->getPrefixedText();
 			}
 		}
 
-		return [ $lines, $lastSortkey, $hasMore ];
+		return [ $lines, $lastSortkey, $lastFrom, $hasMore ];
 	}
 }

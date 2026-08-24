@@ -52,10 +52,12 @@ class GetCategoryMembersToolTest extends MediaWikiIntegrationTestCase {
 		$this->assertMatchesRegularExpression( '/offset="([^"]+)"/', $firstText, $firstText );
 		preg_match( '/offset="([^"]+)"/', $firstText, $matches );
 		$cursor = $matches[1];
-		// The cursor is a hex-encoded cl_sortkey: raw binary sortkey bytes
-		// would be mangled to U+FFFD by the REST JSON encoder under an ICU
-		// collation, corrupting the client's continuation point.
-		$this->assertMatchesRegularExpression( '/^(?:[0-9a-f]{2})+$/', $cursor );
+		// The cursor is "<hex-encoded cl_sortkey>:<cl_from>": hex avoids raw
+		// binary sortkey bytes being mangled to U+FFFD by the REST JSON
+		// encoder under an ICU collation, and cl_from is a tie-breaker so a
+		// page boundary landing inside a group of same-sortkey members
+		// doesn't skip the rest of that group.
+		$this->assertMatchesRegularExpression( '/^(?:[0-9a-f]{2})+:[0-9]+$/', $cursor );
 
 		$secondPage = $tool->execute(
 			[ 'category' => $category, 'limit' => 2, 'offset' => $cursor ],
@@ -87,6 +89,48 @@ class GetCategoryMembersToolTest extends MediaWikiIntegrationTestCase {
 		$text = $result['content'][0]['text'];
 		$this->assertStringContainsString( 'no visible members', $text );
 		$this->assertStringContainsString( 'More members available', $text );
+	}
+
+	public function testTiedSortkeysDoNotSkipMembersAcrossPages(): void {
+		// All three pages share the same explicit sort key, so cl_sortkey
+		// alone can't order them — without a cl_from tie-breaker, a page
+		// boundary landing inside this group would permanently skip
+		// whichever tied members weren't returned on the first page.
+		$category = 'TieTest-' . __FUNCTION__;
+		$this->insertPage( 'TieA-' . __FUNCTION__, "[[Category:$category|SameKey]]" );
+		$this->insertPage( 'TieB-' . __FUNCTION__, "[[Category:$category|SameKey]]" );
+		$this->insertPage( 'TieC-' . __FUNCTION__, "[[Category:$category|SameKey]]" );
+		$this->runJobs();
+
+		$tool = $this->newTool();
+		$authority = $this->newAuthority();
+
+		$seen = [];
+		$offset = '';
+		$pages = 0;
+		do {
+			$args = [ 'category' => $category, 'limit' => 1 ];
+			if ( $offset !== '' ) {
+				$args['offset'] = $offset;
+			}
+			$text = $tool->execute( $args, $authority )->toArray()['content'][0]['text'];
+			foreach ( [ 'TieA-', 'TieB-', 'TieC-' ] as $prefix ) {
+				if ( str_contains( $text, $prefix . __FUNCTION__ ) ) {
+					$seen[] = $prefix;
+				}
+			}
+			$hasMore = str_contains( $text, 'More members available' );
+			if ( $hasMore ) {
+				preg_match( '/offset="([^"]+)"/', $text, $matches );
+				$offset = $matches[1];
+			}
+			$pages++;
+			// Safety valve: never loop more than one call past the member
+			// count, so a real regression (e.g. an infinite repeat) fails
+			// the test instead of hanging it.
+		} while ( $hasMore && $pages <= 4 );
+
+		$this->assertSame( [ 'TieA-', 'TieB-', 'TieC-' ], $seen, 'every tied member must appear exactly once' );
 	}
 
 	public function testFullyUnreadableLastPageIsIndistinguishableFromAnEmptyCategory(): void {
