@@ -178,7 +178,13 @@ each item below.
 - [x] ~~`Cache-Control: no-store` on all MCP responses~~ — done in Phase 1
 - [x] ~~Origin allowlist (no `Origin` → allow; present + unrecognised → 403)~~
       — done in Phase 1, see above
-- [ ] i18n messages for all user-facing strings
+- [x] i18n messages for all user-facing strings — audited: the only
+      user-facing string this extension has is the extension description
+      itself (`mcp-desc`), already in both `i18n/en.json` and
+      `i18n/qqq.json`. Per `AGENTS.md`'s own style rule, everything else
+      (tool names, tool descriptions, JSON-RPC error messages) is a
+      protocol string, not user-facing, and is explicitly never
+      translated — so there is nothing further to add here.
 - [x] ~~phpcs clean (`composer test`)~~ — done in Phase 1; green as of the
       Phase 1 code (parallel-lint + minus-x + phpcs, 17/17 files). Re-run
       after any future change — this box doesn't stay checked for free.
