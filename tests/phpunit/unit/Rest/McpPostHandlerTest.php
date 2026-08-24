@@ -8,7 +8,6 @@ use MediaWiki\Config\HashConfig;
 use MediaWiki\Extension\Mcp\Rest\McpPostHandler;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Request\FauxRequest;
-use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\User\UserIdentityValue;
@@ -118,12 +117,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			);
 		}
 
-		// executeHandlerAndGetHttpException() doesn't accept a session/authority
-		// override, so the 4th call — which must reuse the same IP and cache as
-		// the first three to observe the trip — is made directly instead.
-		$this->expectException( HttpException::class );
-		$this->expectExceptionCode( 429 );
-		$this->executeHandler(
+		// The 4th call — which must reuse the same IP and cache as the first
+		// three to observe the trip — returns the 429 directly (not thrown)
+		// so a "no-store" header can be attached to it.
+		$response = $this->executeHandler(
 			$this->newHandler( [], $cache ),
 			$this->newRequest(),
 			[],
@@ -133,6 +130,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$authority,
 			$session
 		);
+		$this->assertSame( 429, $response->getStatusCode() );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 	}
 
 	public function testDifferentIpsAreLimitedIndependently(): void {
@@ -262,9 +261,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'bodyContents' => str_repeat( 'a', 262145 ),
 		] );
 
-		$this->expectException( HttpException::class );
-		$this->expectExceptionCode( 413 );
-		$this->executeHandler(
+		$response = $this->executeHandler(
 			$handler,
 			$oversizedRequest,
 			[],
@@ -274,6 +271,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
 			$this->newSessionFromIp( '10.0.1.3' )
 		);
+		$this->assertSame( 413, $response->getStatusCode() );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 	}
 
 	public function testUnsupportedProtocolVersionIsLoggedAndRejectedWith400(): void {
@@ -287,24 +286,19 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
 		] );
 
-		$exception = null;
-		try {
-			$this->executeHandler(
-				$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
-				$request,
-				[],
-				[],
-				[],
-				[],
-				new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
-				$this->newSessionFromIp( '10.0.1.4' )
-			);
-		} catch ( HttpException $e ) {
-			$exception = $e;
-		}
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.1.4' )
+		);
 
-		$this->assertInstanceOf( HttpException::class, $exception );
-		$this->assertSame( 400, $exception->getCode() );
+		$this->assertSame( 400, $response->getStatusCode() );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 		$this->assertCount( 1, $contexts );
 		$this->assertSame( 'ping', $contexts[0]['method'] );
 		$this->assertNull( $contexts[0]['tool'] );
@@ -323,24 +317,19 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
 		] );
 
-		$exception = null;
-		try {
-			$this->executeHandler(
-				$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
-				$request,
-				[],
-				[],
-				[],
-				[],
-				new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
-				$this->newSessionFromIp( '10.0.1.5' )
-			);
-		} catch ( HttpException $e ) {
-			$exception = $e;
-		}
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.1.5' )
+		);
 
-		$this->assertInstanceOf( HttpException::class, $exception );
-		$this->assertSame( 403, $exception->getCode() );
+		$this->assertSame( 403, $response->getStatusCode() );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 		$this->assertCount( 1, $contexts );
 		$this->assertNull( $contexts[0]['method'] );
 		$this->assertSame( '10.0.1.5', $contexts[0]['ip'] );
@@ -353,31 +342,27 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
 
 		// The first request uses up the single allowed slot; the second trips
-		// the limiter and must still be logged before the 429 is thrown.
-		$exception = null;
+		// the limiter and must still be logged before the 429 is returned.
+		$response = null;
 		for ( $i = 0; $i < 2; $i++ ) {
-			try {
-				$this->executeHandler(
-					$this->newHandler(
-						[ 'McpRateLimit' => 1 ],
-						$cache,
-						$this->newCapturingLogger( $contexts )
-					),
-					$this->newRequest(),
-					[],
-					[],
-					[],
-					[],
-					$authority,
-					$session
-				);
-			} catch ( HttpException $e ) {
-				$exception = $e;
-			}
+			$response = $this->executeHandler(
+				$this->newHandler(
+					[ 'McpRateLimit' => 1 ],
+					$cache,
+					$this->newCapturingLogger( $contexts )
+				),
+				$this->newRequest(),
+				[],
+				[],
+				[],
+				[],
+				$authority,
+				$session
+			);
 		}
 
-		$this->assertInstanceOf( HttpException::class, $exception );
-		$this->assertSame( 429, $exception->getCode() );
+		$this->assertSame( 429, $response->getStatusCode() );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 		$this->assertCount( 2, $contexts );
 		$this->assertSame( 'ping', $contexts[0]['method'] );
 		$this->assertNull( $contexts[1]['method'] );

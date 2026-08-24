@@ -97,18 +97,18 @@ final class McpPostHandler extends Handler {
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			throw new HttpException( 'Origin not allowed', 403 );
+			return $this->httpErrorResponse( 403, 'Origin not allowed' );
 		}
 
 		if ( $this->isRateLimited( $clientIp ) ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			throw new HttpException( 'Too many requests', 429 );
+			return $this->httpErrorResponse( 429, 'Too many requests' );
 		}
 
 		$rawBody = $this->getRequest()->getBody()->getContents();
 		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			throw new HttpException( 'Request body too large', 413 );
+			return $this->httpErrorResponse( 413, 'Request body too large' );
 		}
 
 		try {
@@ -152,7 +152,7 @@ final class McpPostHandler extends Handler {
 			}
 		} catch ( HttpException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-			throw $e;
+			return $this->httpErrorResponse( (int)$e->getCode(), $e->getMessage() );
 		}
 
 		try {
@@ -201,6 +201,20 @@ final class McpPostHandler extends Handler {
 		$response = $this->getResponseFactory()->createJson(
 			[ 'jsonrpc' => '2.0' ] + $e->toResponseArray( $id )
 		);
+		$response->setHeader( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Builds an HTTP error response the same shape the framework would have
+	 * produced for a thrown HttpException (see ResponseFactory::createFromException()),
+	 * but returned directly rather than thrown, so a "no-store" header can be
+	 * attached — every MCP response must carry it (AGENTS.md), including
+	 * rejections, and the router's own exception-to-response conversion never
+	 * adds it.
+	 */
+	private function httpErrorResponse( int $code, string $message ): Response {
+		$response = $this->getResponseFactory()->createHttpError( $code, [ 'message' => $message ] );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;
 	}
