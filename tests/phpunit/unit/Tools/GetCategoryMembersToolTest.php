@@ -1,0 +1,56 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\Mcp\Tests\Unit\Tools;
+
+use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Permissions\Authority;
+use MediaWiki\Permissions\SimpleAuthority;
+use MediaWiki\Title\TitleFactory;
+use MediaWiki\User\UserIdentityValue;
+use MediaWikiUnitTestCase;
+use Wikimedia\Rdbms\IConnectionProvider;
+
+/**
+ * @covers \MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool
+ */
+class GetCategoryMembersToolTest extends MediaWikiUnitTestCase {
+
+	private function newTool(): GetCategoryMembersTool {
+		// None of the cases below reach the DB, so an unconfigured mock is fine.
+		return new GetCategoryMembersTool(
+			$this->createMock( TitleFactory::class ),
+			$this->createMock( IConnectionProvider::class )
+		);
+	}
+
+	private function newAuthority(): Authority {
+		return new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+	}
+
+	public function testMissingCategoryIsAnError(): void {
+		$result = $this->newTool()->execute( [], $this->newAuthority() )->toArray();
+		$this->assertTrue( $result['isError'] );
+	}
+
+	public function testEmptyCategoryIsAnError(): void {
+		$result = $this->newTool()->execute( [ 'category' => '' ], $this->newAuthority() )->toArray();
+		$this->assertTrue( $result['isError'] );
+	}
+
+	public function testNonIntegerLimitIsAnError(): void {
+		$result = $this->newTool()
+			->execute( [ 'category' => 'Foo', 'limit' => 'lots' ], $this->newAuthority() )
+			->toArray();
+		$this->assertTrue( $result['isError'] );
+	}
+
+	public function testNonStringOffsetIsAnError(): void {
+		$result = $this->newTool()
+			->execute( [ 'category' => 'Foo', 'offset' => 42 ], $this->newAuthority() )
+			->toArray();
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'offset', $result['content'][0]['text'] );
+	}
+}

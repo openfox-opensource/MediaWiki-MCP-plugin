@@ -142,3 +142,80 @@ Verified 2026-08-24: `DispatcherTest` passes 15/15 (14 written tests plus
 PHPUnit's own `@covers`-validity check), and the full `composer
 phpunit:unit` run (2987 tests across core and this extension) stays green
 with the extension registered — no autoload or naming conflicts.
+
+## Running this extension's PHPUnit integration tests
+
+`tests/phpunit/integration/` tests touch real `MediaWikiServices` (a DB
+connection, page creation, job queue) instead of pure logic. Unlike the
+unit tests above, they need an actually-*installed* wiki — a stub
+`LocalSettings.php` that merely points at a SQLite path is not enough;
+MediaWiki clones the real schema's tables to build each test's isolated
+copy, and cloning fails with `InvalidArgumentException: Empty list of
+tables to clone` if that schema was never created. If your
+`mediawiki-core/LocalSettings.php` is still the minimal one from the unit
+test section above, install a real wiki over it first:
+
+```bash
+cd mediawiki-core
+php maintenance/install.php \
+  --dbtype sqlite \
+  --dbpath "$(pwd)/.mw-test-db" \
+  --dbname testwiki \
+  --scriptpath "" \
+  --server "http://localhost" \
+  --lang en \
+  --pass "TestPassword1234" \
+  "TestWiki" "Admin"
+```
+
+This overwrites `mediawiki-core/LocalSettings.php` with a fully generated
+one (real secret keys, the SQLite path baked in, etc.) — append
+`wfLoadExtension( 'Mcp' );` (and, optionally,
+`error_reporting( E_ALL & ~E_DEPRECATED );`) back onto the end of it
+afterwards, same as the unit-test recipe does.
+
+**Windows note:** don't use `/tmp/...` for `--dbpath` (or `$wgSQLiteDataDir`
+generally) on Windows. Git Bash's `/tmp` and native `php.exe`'s idea of
+`/tmp` are different directories (`C:\Program Files\Git\tmp` vs `C:\tmp`),
+so a path that looks fine from Git Bash silently doesn't exist for PHP,
+producing a confusing `DBConnectionError: No database connection` with no
+mention of the path problem. Use an absolute path under `mediawiki-core/`
+instead, as above.
+
+**Windows note:** this PHP build ships `pdo_sqlite`, `sqlite3`, `fileinfo`,
+and `intl` as available-but-disabled extensions (commented out in
+`php.ini`). `composer install` needs `fileinfo`/`intl`; any
+`@group Database` test needs `pdo_sqlite`/`sqlite3`. Uncomment all four
+`extension=...` lines in the `php.ini` reported by `php --ini` (a
+machine-wide file, not part of this repo) if `composer install` fails on
+missing extensions or a DB test fails with `No database connection` even
+after fixing the path above.
+
+Once the wiki is installed, run the tests:
+
+```bash
+cd mediawiki-core
+
+# One file directly:
+php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php
+
+# Same, via vendor/bin/phpunit directly, with readable per-test output:
+php vendor/bin/phpunit -c phpunit.xml.dist extensions/Mcp/tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php --testdox
+```
+
+Verified 2026-08-24 (Windows): both `GetCategoryMembersToolTest` files pass
+this way — 5/5 unit, 4/4 integration (3 written tests plus PHPUnit's
+`@covers`-validity check in each). The full `extensions:unit` suite via
+`php vendor/bin/phpunit -c phpunit.xml.dist --testsuite=extensions:unit`
+also stays green (27 tests).
+
+**Known gap, not specific to this extension:** this checkout's
+`phpunit.xml.dist` only declares an `integration` testsuite (core's own
+`tests/phpunit/integration/`) — there is no `extensions:integration`,
+`core:integration`, or `skins:integration` testsuite, even though
+`composer.json`'s `phpunit:integration` script (and the equivalent direct
+`--testsuite=extensions:integration` invocation) reference exactly those
+names. Both silently report "No tests executed!" rather than erroring, so
+don't rely on `composer phpunit:integration` to have actually run this
+extension's integration tests — use the two commands above instead, which
+were verified to actually execute them.

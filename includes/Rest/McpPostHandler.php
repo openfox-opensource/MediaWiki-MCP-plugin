@@ -23,6 +23,7 @@ use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\TitleFactory;
 use SearchEngineFactory;
+use Wikimedia\Rdbms\IConnectionProvider;
 
 /**
  * The MCP Streamable HTTP endpoint: POST /mcp/v0. One JSON-RPC request in,
@@ -40,17 +41,20 @@ final class McpPostHandler extends Handler {
 	private SearchEngineFactory $searchEngineFactory;
 	private TitleFactory $titleFactory;
 	private Config $config;
+	private IConnectionProvider $connectionProvider;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
 		SearchEngineFactory $searchEngineFactory,
 		TitleFactory $titleFactory,
-		Config $config
+		Config $config,
+		IConnectionProvider $connectionProvider
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
+		$this->connectionProvider = $connectionProvider;
 	}
 
 	public function needsReadAccess(): bool {
@@ -176,7 +180,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
-		$registry->register( new GetCategoryMembersTool( $this->titleFactory ) );
+		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		return $registry;
 	}
 }

@@ -27,7 +27,8 @@
 				"RevisionLookup",
 				"SearchEngineFactory",
 				"TitleFactory",
-				"MainConfig"
+				"MainConfig",
+				"ConnectionProvider"
 			]
 		}
 	],
