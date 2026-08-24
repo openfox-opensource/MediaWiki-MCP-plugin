@@ -18,6 +18,7 @@ use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Rest\Handler;
@@ -288,6 +289,9 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
+		$registry->register(
+			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory, $this->revisionLookup )
+		);
 		return $registry;
 	}
 }
