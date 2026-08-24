@@ -19,6 +19,7 @@ final class RpcException extends RuntimeException {
 
 	private mixed $data;
 
+	// phpcs:ignore MediaWiki.Usage.NullableType.ExplicitNullableTypes -- `mixed` already includes null; `?mixed` is a PHP fatal error, not valid syntax to fix this to.
 	public function __construct( int $code, string $message, mixed $data = null ) {
 		parent::__construct( $message, $code );
 		$this->data = $data;

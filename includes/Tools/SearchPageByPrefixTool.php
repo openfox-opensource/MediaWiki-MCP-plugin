@@ -23,7 +23,8 @@ final class SearchPageByPrefixTool implements Tool {
 	}
 
 	public function getDescription(): string {
-		return 'Find page titles starting with a given prefix. Cheap; good for disambiguation and autocomplete-style lookups.';
+		return 'Find page titles starting with a given prefix. Cheap; good for '
+			. 'disambiguation and autocomplete-style lookups.';
 	}
 
 	public function getInputSchema(): array {

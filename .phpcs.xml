@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<ruleset name="Mcp">
+	<rule ref="MediaWiki"/>
+	<file>.</file>
+	<arg name="extensions" value="php"/>
+	<arg name="encoding" value="UTF-8"/>
+	<exclude-pattern type="relative">^vendor/*</exclude-pattern>
+	<exclude-pattern type="relative">^mediawiki-core/*</exclude-pattern>
+	<exclude-pattern type="relative">^node_modules/*</exclude-pattern>
+	<!-- Throwaway Phase 0 host probes, not part of the extension — see phase0/README.md. -->
+	<exclude-pattern type="relative">^phase0/*</exclude-pattern>
+</ruleset>

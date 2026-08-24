@@ -28,7 +28,8 @@ final class GetPageTool implements Tool {
 	}
 
 	public function getDescription(): string {
-		return 'Fetch the current wikitext of a page by title. Optionally return a single section instead of the whole page. Large pages are truncated.';
+		return 'Fetch the current wikitext of a page by title. Optionally return a single '
+			. 'section instead of the whole page. Large pages are truncated.';
 	}
 
 	public function getInputSchema(): array {
