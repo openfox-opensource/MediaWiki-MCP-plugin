@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
+use MediaWiki\Extension\Mcp\Tools\WriteTool;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Revision\SlotRecord;
 use MediaWikiIntegrationTestCase;
@@ -18,8 +19,7 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): UpdatePageTool {
 		return new UpdatePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getWikiPageFactory(),
-			$this->getServiceContainer()->getRevisionLookup()
+			$this->getServiceContainer()->getWikiPageFactory()
 		);
 	}
 
@@ -114,5 +114,47 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 		$page = $this->getServiceContainer()->getWikiPageFactory()
 			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
 		$this->assertSame( 'Untouched.', $page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText() );
+	}
+
+	public function testNullEditIsReportedAsANoOpNotAFailure(): void {
+		$title = 'NullEditTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Same content.' );
+		$authority = $this->fullAuthority();
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Same content.' ],
+			$authority
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$this->assertStringContainsString( 'No change', $result['content'][0]['text'] );
+	}
+
+	public function testRefusesEditToMediaWikiNamespaceForOrdinaryUserUnderRealAuthority(): void {
+		// SimpleAuthority ignores the target page, so it cannot catch a tool checking
+		// the wrong permission action (e.g. 'create' instead of 'edit'). A real
+		// UserAuthority runs through core's actual PermissionManager, which enforces
+		// $wgNamespaceProtection[NS_MEDIAWIKI] = 'editinterface' (set unconditionally
+		// by MediaWiki core's SetupDynamicConfig.php). An ordinary test user has
+		// neither 'editinterface' nor any special rights, so this should be refused.
+		$title = 'MediaWiki:McpTest-Foo';
+		$this->insertPage( $title, 'Old content.' );
+		$authority = $this->getTestUser()->getAuthority();
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Should not save.' ],
+			$authority
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'permission', $result['content'][0]['text'] );
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame( 'Old content.', $page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText() );
+	}
+
+	public function testImplementsWriteTool(): void {
+		$this->assertInstanceOf( WriteTool::class, $this->newTool() );
 	}
 }

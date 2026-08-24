@@ -290,7 +290,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
 		$registry->register(
-			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory, $this->revisionLookup )
+			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
 		);
 		return $registry;
 	}

@@ -8,7 +8,6 @@ use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Permissions\Authority;
-use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\TitleFactory;
 
@@ -16,16 +15,13 @@ final class UpdatePageTool implements Tool, WriteTool {
 
 	private TitleFactory $titleFactory;
 	private WikiPageFactory $wikiPageFactory;
-	private RevisionLookup $revisionLookup;
 
 	public function __construct(
 		TitleFactory $titleFactory,
-		WikiPageFactory $wikiPageFactory,
-		RevisionLookup $revisionLookup
+		WikiPageFactory $wikiPageFactory
 	) {
 		$this->titleFactory = $titleFactory;
 		$this->wikiPageFactory = $wikiPageFactory;
-		$this->revisionLookup = $revisionLookup;
 	}
 
 	public function getName(): string {
@@ -83,8 +79,14 @@ final class UpdatePageTool implements Tool, WriteTool {
 			return ToolResult::error( "Page not found: $titleText" );
 		}
 
-		$currentRevision = $this->revisionLookup->getRevisionByTitle( $title );
-		if ( $currentRevision === null ) {
+		// Build the updater up front and use grabParentRevision() — rather than a
+		// RevisionLookup read, which hits a replica — as the source of truth for the
+		// conflict check below. grabParentRevision() reads the primary DB and memoizes
+		// the result as the same compare-and-swap token saveRevision() itself will use,
+		// so the conflict check stays consistent with the actual save.
+		$updater = $this->wikiPageFactory->newFromTitle( $title )->newPageUpdater( $authority );
+		$parentRevision = $updater->grabParentRevision();
+		if ( $parentRevision === null ) {
 			return ToolResult::error( "Page not found: $titleText" );
 		}
 
@@ -93,10 +95,10 @@ final class UpdatePageTool implements Tool, WriteTool {
 			if ( !is_int( $baseRevisionId ) || $baseRevisionId < 1 ) {
 				return ToolResult::error( '"baseRevisionId" must be a positive integer.' );
 			}
-			if ( $baseRevisionId !== $currentRevision->getId() ) {
+			if ( $baseRevisionId !== $parentRevision->getId() ) {
 				return ToolResult::error(
 					"Edit conflict: $titleText has been modified since revision $baseRevisionId "
-					. '(current revision is ' . $currentRevision->getId() . '). '
+					. '(current revision is ' . $parentRevision->getId() . '). '
 					. 'Re-fetch the page and try again.'
 				);
 			}
@@ -109,16 +111,23 @@ final class UpdatePageTool implements Tool, WriteTool {
 		$summary = $arguments['summary'] ?? null;
 		$summaryText = is_string( $summary ) && $summary !== '' ? $summary : 'Updated via MCP';
 
-		$updater = $this->wikiPageFactory->newFromTitle( $title )->newPageUpdater( $authority );
 		$updater->setContent( SlotRecord::MAIN, new WikitextContent( $content ) );
-		$revision = $updater->saveRevision( CommentStoreComment::newUnsavedComment( $summaryText ), EDIT_UPDATE );
+		$updater->saveRevision( CommentStoreComment::newUnsavedComment( $summaryText ), EDIT_UPDATE );
+		$status = $updater->getStatus();
 
-		if ( $revision === null ) {
-			return ToolResult::error(
-				"Failed to update $titleText: " . $updater->getStatus()->getMessage()->text()
+		if ( !$status->isOK() ) {
+			return ToolResult::error( "Failed to update $titleText: " . $status->getMessage()->text() );
+		}
+
+		if ( !$updater->wasRevisionCreated() ) {
+			// A "null edit": the submitted content is identical to the current revision, so
+			// PageUpdater took the no-change branch. This is a successful no-op, not a failure.
+			return ToolResult::text(
+				"No change to $titleText — submitted content is identical to the current revision."
 			);
 		}
 
+		$revision = $status->getNewRevision();
 		return ToolResult::text( "Updated $titleText (revision " . $revision->getId() . ').' );
 	}
 }
