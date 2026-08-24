@@ -1,0 +1,162 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\Mcp\Tests\Unit\Protocol;
+
+use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
+use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
+use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Permissions\Authority;
+use MediaWiki\Permissions\SimpleAuthority;
+use MediaWiki\User\UserIdentityValue;
+use MediaWikiUnitTestCase;
+
+/**
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Dispatcher
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ToolsCallMethod
+ */
+class DispatcherTest extends MediaWikiUnitTestCase {
+
+	private function newAuthority(): Authority {
+		return new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+	}
+
+	private function newDispatcher( ?ToolRegistry $toolRegistry = null ): Dispatcher {
+		return new Dispatcher( $toolRegistry ?? new ToolRegistry(), '2025-06-18' );
+	}
+
+	public function testMissingJsonrpcKeyThrowsInvalidRequest(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_REQUEST );
+		$this->newDispatcher()->dispatch( [ 'method' => 'ping', 'id' => 1 ], $this->newAuthority() );
+	}
+
+	public function testWrongJsonrpcVersionThrowsInvalidRequest(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_REQUEST );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '1.0', 'method' => 'ping', 'id' => 1 ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testMissingMethodKeyIsTreatedAsClientResponseAndReturnsNull(): void {
+		// No "method" key: this is a response or notification sent *by* the
+		// client (e.g. echoing a result), not a request to us — nothing to
+		// correlate it to, so it's silently accepted.
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'id' => 1, 'result' => [] ],
+			$this->newAuthority()
+		);
+		$this->assertNull( $result );
+	}
+
+	public function testNonStringMethodThrowsInvalidRequest(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_REQUEST );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 123, 'id' => 1 ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testEmptyStringMethodThrowsInvalidRequest(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_REQUEST );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => '', 'id' => 1 ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testNonArrayParamsThrowsInvalidParams(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_PARAMS );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1, 'params' => 'not-an-array' ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testUnknownMethodThrowsMethodNotFound(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::METHOD_NOT_FOUND );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'bogus/method', 'id' => 1 ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testNotificationForKnownMethodReturnsNull(): void {
+		// No "id" key at all (as opposed to id: null) makes this a
+		// notification — acknowledged with no body, regardless of what the
+		// method itself would have returned.
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'ping' ],
+			$this->newAuthority()
+		);
+		$this->assertNull( $result );
+	}
+
+	public function testRequestWithNullIdIsStillARequestNotANotification(): void {
+		// id: null is a valid (if unusual) request id, distinct from a
+		// notification that omits the "id" key entirely.
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => null ],
+			$this->newAuthority()
+		);
+		$this->assertSame( [ 'id' => null, 'result' => [] ], $result );
+	}
+
+	public function testPingReturnsEmptyResult(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 7 ],
+			$this->newAuthority()
+		);
+		$this->assertSame( [ 'id' => 7, 'result' => [] ], $result );
+	}
+
+	public function testInitializeEchoesTheNegotiatedProtocolVersion(): void {
+		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26' );
+		$result = $dispatcher->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertSame( '2025-03-26', $result['result']['protocolVersion'] );
+	}
+
+	public function testToolsListReturnsEmptyArrayForAnEmptyRegistry(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'tools/list', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertSame( [ 'tools' => [] ], $result['result'] );
+	}
+
+	public function testToolsCallMissingNameThrowsInvalidParams(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_PARAMS );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'tools/call', 'id' => 1, 'params' => [] ],
+			$this->newAuthority()
+		);
+	}
+
+	public function testToolsCallUnknownToolThrowsInvalidParams(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_PARAMS );
+		$this->newDispatcher()->dispatch(
+			[
+				'jsonrpc' => '2.0',
+				'method' => 'tools/call',
+				'id' => 1,
+				'params' => [ 'name' => 'no-such-tool' ],
+			],
+			$this->newAuthority()
+		);
+	}
+}
