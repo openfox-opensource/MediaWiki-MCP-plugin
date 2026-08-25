@@ -68,6 +68,20 @@ succeeds. Only worry if every fallback also fails.
 `vendor/`, `mediawiki-core/`, `node_modules/`, and `phase0/` (throwaway
 host probes, not part of the extension — see `phase0/README.md`).
 
+**Known Composer 2.9+ friction:** `composer install` can fail at the
+dependency-resolution stage (not the post-install audit step, so
+`--no-audit` doesn't help) because `mediawiki/mediawiki-codesniffer ^45.0`
+transitively requires a `squizlabs/php_codesniffer` release flagged with a
+known security advisory (`PKSA-rdkp-vv9z-mjkg`), and Composer blocks
+installing flagged packages by default. This repo's `composer.json`
+already sets `config.audit.block-insecure: false` to allow the install —
+scoped to this repo only, since `mediawiki-codesniffer` is dev-only
+tooling that never ships with the extension (see AGENTS.md's "no runtime
+Composer dependencies" constraint). **Never** work around this instead by
+running `composer config --global audit.block-insecure false` — that's a
+persistent, machine-wide change affecting every other Composer project on
+the machine, not just this one.
+
 **Known false positive:** `MediaWiki.Usage.NullableType.ExplicitNullableTypes`
 (from `mediawiki-codesniffer` v45) flags `mixed $x = null` and wants to
 "fix" it to `?mixed $x = null` — but `?mixed` is a PHP fatal error (`mixed`
