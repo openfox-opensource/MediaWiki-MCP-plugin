@@ -285,7 +285,95 @@ extension and a real consumer.
   user, confirm attribution, confirm `tools/list` still advertises 8 tools,
   clean up test content.
 
-## 6. Out of scope for 0.5.5
+## 6. Verbose error reporting (`$wgMcpVerboseErrors`)
+
+Raised during spec review: a flat "Authentication failed." is safe by
+default but unhelpful when debugging a real deployment. Add a new config
+flag, `$wgMcpVerboseErrors` (default `false`), that — when enabled — appends
+a stable reason number and detail message to every rejection path
+`McpPostHandler` produces, not just the two 401 paths this spec introduces.
+Default (`false`) behavior for every path is completely unchanged from
+today's plain per-status text; this is strictly additive and opt-in, so an
+operator must consciously accept the infrastructure-disclosure tradeoff
+described below.
+
+### 6.1 What's actually retrievable, per path
+
+Investigated during this session (§1 already covers the OAuth case in
+depth): **Route B failures are fully ours to report in detail** — the logic
+lives entirely in `RequestAuthenticator`/`McpPostHandler`. **Route C (OAuth)
+failures are not** — MediaWiki core's `SessionProvider::makeException()`
+builds the real per-case message (e.g. `mwoauth-invalid-authorization`,
+`mwoauth-invalid-authorization-wrong-wiki`, `...-blocked-user`,
+`...-not-approved`, each with the real underlying exception text as a
+parameter) but explicitly discards it for REST routes:
+
+```php
+} elseif ( defined( 'MW_REST_API' ) ) {
+    // There are no suitable hooks in the REST API (T252591)
+}
+```
+
+This is a tracked core limitation (Phabricator T252591), not a gap in this
+extension or in `Extension:OAuth`. So even with verbose errors on, the
+OAuth-failure reason is necessarily one fixed, generic detail — "OAuth
+session present but token invalid, expired, or unrecognized" — never a
+passthrough of OAuth's actual internal reason. This constraint is called out
+explicitly in the reason table below (row 11) so nobody mistakes the fixed
+wording for a bug later.
+
+### 6.2 Reason taxonomy
+
+A new small class, `includes/Rest/VerboseErrorReason.php`, holds named
+constants and their detail-message templates — deliberately a plain data
+table (like `Protocol/ErrorCode.php`'s JSON-RPC codes), not a strategy
+pattern, since there's one caller and the constants are just documentation
+with numbers attached:
+
+| # | Path | HTTP / JSON-RPC code | Detail template |
+|---|---|---|---|
+| 1 | Origin rejected | `403` | `Origin '<origin>' is not in the configured allowlist.` |
+| 2 | Rate limited | `429` | `Rate limit exceeded: <limit> requests per <window>s for this IP.` |
+| 3 | Body too large | `413` | `Request body was <n> bytes; limit is <max> bytes.` |
+| 4 | JSON parse error | `-32700` | `<json_last_error_msg() text>` |
+| 5 | Invalid request shape | `-32600` | `<reason: batch not supported / body must be a JSON object>` |
+| 6 | Unsupported protocol version | `400` | `Requested version '<v>' is not supported; this server supports <list>.` |
+| 7 | Route B: no token, tool needs auth | *(not an error — falls through to Route A/WriteTool gate, no code needed)* | — |
+| 8 | Route B: malformed `Authorization` header | `401` | `Authorization header did not match the expected "Bearer <token>" format.` |
+| 9 | Route B: bearer token mismatch | `401` | `Bearer token did not match the configured secret.` |
+| 10 | Route B: token matched but `$wgMcpServiceUsername` unset or unregistered | `401` | `McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.` (a config problem, not a caller problem — valuable to distinguish from #9 during setup) |
+| 11 | Route C: OAuth session present, resolved anonymous | `401` | `OAuth token invalid, expired, or unrecognized (MediaWiki core cannot report the specific reason for REST requests — see T252591).` |
+
+Numbers are stable once assigned (append-only) so operators can reference
+them (e.g. in a support request) without ambiguity across versions. Row 10
+is a genuinely new distinction this feature creates — today `RequestAuthenticator`
+returns `null` for both a bad token *and* a valid token with an unusable
+service username, which is exactly the kind of thing "more information
+leads to faster bug fixing" is for.
+
+### 6.3 Response shape
+
+When `$wgMcpVerboseErrors` is `true`, every path above appends `" (#N)
+<detail>"` to the existing message: e.g. `401` body becomes `"Authentication
+failed. (#9) Bearer token did not match the configured secret."`; the
+`429` body becomes `"Too many requests. (#2) Rate limit exceeded: 60
+requests per 60s for this IP."`. JSON-RPC error paths (rows 4–5) append the
+same suffix to the JSON-RPC error object's `message` field. When the flag is
+`false` (default), every path's message is byte-identical to today's — this
+feature is purely additive.
+
+### 6.4 Security note (for documentation, not code)
+
+`README.md`'s config table entry for `$wgMcpVerboseErrors` must say plainly
+that enabling it can reveal infrastructure details (rate-limit thresholds,
+body-size limits, exact config problems) to *any* caller, including
+anonymous and malicious ones, since these are error responses on a public
+endpoint — it is a debugging aid for a controlled/staging setting, not
+something to leave on by default in production. This is exactly why the
+flag defaults to `false` and why row 11 deliberately doesn't try to extract
+more than MediaWiki core actually allows.
+
+## 7. Out of scope for 0.5.5
 
 - Route D / any further auth mechanism.
 - Automating OAuth consumer registration (confirmed impossible without a

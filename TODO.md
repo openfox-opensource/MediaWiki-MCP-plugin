@@ -298,6 +298,14 @@ each item below.
         is still required: `Extension:OAuth`'s `/oauth2/client` REST route
         requires an already-authenticated wiki cookie session, so it isn't
         usable as anonymous RFC 7591 dynamic client registration.
+  - [ ] `$wgMcpVerboseErrors` (default `false`) — appends a stable numbered
+        reason + detail to every `McpPostHandler` rejection path (origin,
+        rate limit, body size, parse/invalid-request, both 401 paths), not
+        just auth. Route B reasons carry real distinguishing detail; the
+        Route C/OAuth reason is necessarily one fixed message — MediaWiki
+        core discards the specific per-case reason for REST requests
+        (`SessionProvider::makeException()`, tracked as Phabricator
+        T252591). Full taxonomy: spec §6.
 - [x] `update-page`, `create-page` tools — gated via a `WriteTool` marker
       interface (`includes/Tools/WriteTool.php`) that `ToolsCallMethod`
       checks against `Authority::isRegistered()`, rather than
