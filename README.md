@@ -11,10 +11,14 @@ Claude custom connector, including from the mobile apps.
 real MediaWiki 1.43 site, confirmed end-to-end from the Claude mobile app.
 Hardening (rate limiting, response caps and pagination, structured logging,
 Origin allowlist, `Cache-Control: no-store`) has shipped and is unit/
-integration tested. Phase 3's Route B authentication (a shared bearer token
-mapped to one configured service account) and the `create-page`/
-`update-page` write tools have shipped and are unit/integration tested;
-Route C (full OAuth 2.1, for per-user attribution) has not. See
+integration tested. Phase 3's write tools (`create-page`/`update-page`) and
+two authentication routes have shipped: Route B (a shared bearer token
+mapped to one configured service account) is unit/integration tested and
+live-verified **on installs without `Extension:OAuth`**; Route C (full
+OAuth 2.1, per-user attribution, using an already-installed
+`Extension:OAuth`) is in progress as 0.5.5, needed because Route B and
+`Extension:OAuth` cannot coexist on the same wiki — see
+[`PLAN.md`](PLAN.md#5-authentication-strategy) for why. See
 [`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
 [`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per phase.
 
@@ -111,17 +115,24 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpServiceUsername` | `""` | Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for `$wgMcpBearerToken` to have any effect. |
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
-this repository. Route C (full OAuth 2.1) is not yet implemented — see
-`PLAN.md` §5 and `TODO.md`'s Phase 3 section for its status.
+this repository. Route C (full OAuth 2.1, per-user attribution) is in
+progress as 0.5.5, using this wiki's already-installed `Extension:OAuth` —
+see `PLAN.md` §5 and `TODO.md`'s Phase 3 section for its status and why
+Route B alone isn't sufficient here.
 
 ## Releases
 
 Tags follow an odd/even cadence: even minor versions (`0.4.x`, `0.6.x`, ...)
 mark a phase's live-tested, released state; odd minor versions (`0.3.x`,
 `0.5.x`, ...) mark a phase's code-complete-but-not-yet-live-verified state
-and are not tagged. `0.y.x` patch releases are reserved for hotfixes.
-Pushing a tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml),
-which zips the extension and publishes it as a GitHub Release.
+and are not tagged. Within an odd (not-yet-verified) minor, a patch bump
+(e.g. `0.5.0` → `0.5.5`) can mark a substantive addition to that same
+not-yet-verified phase, not just a hotfix — `0.5.5` is Route C's OAuth
+support, added after `0.5.0`'s Route B turned out incompatible with this
+particular wiki. On an even (already-verified) minor, patch releases are
+reserved for hotfixes only. Pushing a tag triggers
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which zips
+the extension and publishes it as a GitHub Release.
 
 ## License
 

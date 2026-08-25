@@ -240,21 +240,64 @@ each item below.
 
 ## Phase 3 — Authentication and write tools
 
-- [ ] Ask Anthropic whether the request-headers beta (Route B) is available
-- [x] Route B implemented regardless of beta availability — the header
-      check works whether or not Claude can send it yet:
-      `$wgMcpBearerToken`/`$wgMcpServiceUsername`, `RequestAuthenticator`
-      (`includes/Auth/`), wired into `McpPostHandler`. Invalid/mismatched
-      token → `401` + `WWW-Authenticate: Bearer realm="mcp"`; no header →
-      unaffected Route A behaviour. See
+- [x] ~~Ask Anthropic whether the request-headers beta (Route B) is
+      available~~ — moot: Route B works (any client capable of a custom
+      `Authorization` header can use it), but this wiki can't use Route B at
+      all regardless of Claude-side header support — see below.
+- [x] Route B implemented — the header check works whether or not Claude can
+      send it: `$wgMcpBearerToken`/`$wgMcpServiceUsername`,
+      `RequestAuthenticator` (`includes/Auth/`), wired into `McpPostHandler`.
+      Invalid/mismatched token → `401` + `WWW-Authenticate: Bearer
+      realm="mcp"`; no header → unaffected Route A behaviour. See
       `docs/superpowers/plans/2026-08-24-phase3-auth-and-write-tools.md`.
-- [ ] Route C (deferred — see that plan's Scope note; only needed if Route
-      B's beta turns out unavailable):
-  - [ ] `/.well-known/oauth-protected-resource` (RFC 9728)
-  - [ ] `/.well-known/oauth-authorization-server` (RFC 8414)
-  - [ ] `401` + `WWW-Authenticate` challenge
+      **Live-verified working on installs without `Extension:OAuth`** (this
+      project's own test suite runs with no OAuth extension present).
+      **Confirmed NOT working on this wiki** — see the root-cause finding
+      below; not a bug in Route B's own code.
+- [x] **0.5.0 live verification (2026-08-25) found Route B fundamentally
+      incompatible with this wiki.** `Extension:OAuth` is loaded here for its
+      own OAuth2 support; its `SessionProvider` intercepts *any*
+      `Authorization: Bearer` header, including our unrelated shared secret,
+      and on failing to recognize it as a real OAuth2 token still installs
+      itself as the active session provider with `getAllowedUserRights()`
+      returning `[]`. That's a MediaWiki core mechanism that caps *every*
+      permission check for the whole request — not just the ambient session
+      user — to that empty set. So even a correctly-matched bearer token
+      resolving to a correctly-permissioned service account (`MCPBot`, real
+      `edit`/`createpage` rights, confirmed via the wiki's own API and via
+      direct browser login) still got refused with a generic "You do not
+      have permission" from `CreatePageTool`. Root-caused via: (1) a
+      throwaway maintenance script reproducing the permission check in
+      isolation (passed cleanly — proving the account/rights were fine); (2)
+      a temporary diagnostic build of `CreatePageTool.php` deployed live
+      (via SSH, backed up, reverted after) that captured the real
+      `PermissionStatus` instead of discarding it, surfacing
+      `badaccess-groups`/`nocreate-loggedin` and `sessionProvider:
+      MediaWiki\Extension\OAuth\SessionProvider`; (3) reading
+      `Extension:OAuth`'s actual `SessionProvider.php` on the host, which
+      confirmed the `getAllowedUserRights()` empty-set behavior. No
+      production code changed as a result of the diagnostic session — the
+      live file was byte-identical to the repo before and after.
+- [x] **Decision: implement Route C using the already-installed
+      `Extension:OAuth` (1.1.0), ships as 0.5.5.** Real OAuth 2.1,
+      per-user attribution (whichever wiki user authorizes the consumer acts
+      as themselves — no shared service account for this route).
+      `McpPostHandler` auto-detects via `ExtensionRegistry::isLoaded('OAuth')`:
+      Route B stays fully intact for installs without the extension; Route C
+      is used automatically when it's present. Full design:
+      `docs/superpowers/specs/2026-08-25-oauth-route-c-design.md`.
+  - [ ] `/.well-known/oauth-protected-resource` (RFC 9728) — new REST route,
+        built dynamically from config, not a static file.
+  - [ ] `/.well-known/oauth-authorization-server` (RFC 8414) — same.
+  - [ ] `401` + `WWW-Authenticate: Bearer realm="mcp",
+        resource_metadata="<url>"` when the session provider is OAuth's but
+        the resolved Authority is anonymous (failed/invalid token) —
+        genuinely anonymous requests with no OAuth attempt are unaffected.
   - [ ] Manually-registered OAuth consumer via
-        `Special:OAuthConsumerRegistration/propose/oauth2`
+        `Special:OAuthConsumerRegistration/propose/oauth2` — confirmed this
+        is still required: `Extension:OAuth`'s `/oauth2/client` REST route
+        requires an already-authenticated wiki cookie session, so it isn't
+        usable as anonymous RFC 7591 dynamic client registration.
 - [x] `update-page`, `create-page` tools — gated via a `WriteTool` marker
       interface (`includes/Tools/WriteTool.php`) that `ToolsCallMethod`
       checks against `Authority::isRegistered()`, rather than
@@ -262,72 +305,71 @@ each item below.
       declaration, and this route serves both read and write tools — see
       the plan doc's Task 3).
 - [x] Anonymous request to a write tool is refused — confirmed via
-      `ToolsCallMethodTest::testAnonymousAuthorityIsRefusedForAWriteTool`.
-      Live verification against the real host (curl repro) not yet done —
-      see "Manual verification, not yet performed" below.
-- [x] Authenticated edit appears in page history with correct attribution
-      — confirmed via `CreatePageToolTest`/`UpdatePageToolTest`'s
-      attribution assertions. Live verification against the real host not
-      yet done — see "Manual verification, not yet performed" below.
+      `ToolsCallMethodTest::testAnonymousAuthorityIsRefusedForAWriteTool`
+      AND live (2026-08-25): anonymous `create-page` returns `200` with
+      `"isError":true`, "This tool requires authentication."
+- [x] Wrong-token path confirmed live (2026-08-25): `401`,
+      `WWW-Authenticate: Bearer realm="mcp"`, `Cache-Control: no-store`.
+- [ ] Authenticated edit appears in page history with correct attribution —
+      confirmed via `CreatePageToolTest`/`UpdatePageToolTest`'s attribution
+      assertions, but **not yet live** — blocked on the Route C
+      implementation above, since Route B cannot complete this on this wiki.
 
-### Manual verification, not yet performed (requires host access):
+### Manual verification for 0.5.5 (Route C), once implemented:
 
-- [ ] Set a real bearer token and service account in `LocalSettings.php`
-      after `wfLoadExtension( 'Mcp' );`:
-      ```php
-      $wgMcpBearerToken = '<a long random secret — generate with e.g. `openssl rand -hex 32`>';
-      $wgMcpServiceUsername = 'McpBot';
-      ```
-- [ ] Run `php maintenance/update.php` (required — `extension.json`'s config
-      schema changed)
-- [ ] Confirm the anonymous-write-refused path with:
-      ```bash
-      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
-        -H 'Content-Type: application/json' \
-        -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create-page","arguments":{"title":"McpTestPage","content":"hi"}}}'
-      ```
-      Expected: `200` with `"isError":true` and text containing "requires
-      authentication" (this is a domain-level tool refusal per `AGENTS.md`'s
-      protocol rules, not an HTTP-level rejection — the caller *is* allowed to
-      reach `tools/call`, the tool itself just refuses).
-- [ ] Confirm the wrong-token path with:
+- [ ] Register one OAuth consumer at
+      `Special:OAuthConsumerRegistration/propose/oauth2` (grants: at least
+      `editpage`; owner-only is fine for a single-operator test), get it
+      approved, and enter its client ID/secret in Claude's custom connector
+      *Advanced settings*.
+- [ ] Confirm discovery: `curl https://<your-wiki>/.well-known/oauth-protected-resource`
+      and `.../.well-known/oauth-authorization-server` both return well-formed
+      JSON pointing at the real `/rest.php/oauth2/*` endpoints.
+- [ ] Confirm the invalid-token path returns a clean `401` (not the old
+      generic tool-level permission error):
       ```bash
       curl -s -i -X POST https://<your-wiki>/rest.php/mcp/v0 \
         -H 'Content-Type: application/json' \
-        -H 'Authorization: Bearer wrong-token' \
+        -H 'Authorization: Bearer not-a-real-oauth-token' \
         -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
       ```
-      Expected: `401`, `WWW-Authenticate: Bearer realm="mcp"`,
-      `Cache-Control: no-store`.
-- [ ] Confirm the authenticated create → update round trip with:
-      ```bash
-      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
-        -H 'Content-Type: application/json' \
-        -H 'Authorization: Bearer <the real token>' \
-        -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create-page","arguments":{"title":"McpTestPage","content":"hi"}}}'
+      Expected: `401`, `WWW-Authenticate: Bearer realm="mcp",
+      resource_metadata="..."`.
+- [ ] Complete the real authorization-code + PKCE flow as a real wiki user
+      (not `MCPBot` — per-user attribution means whoever authorizes acts as
+      themselves) and confirm `create-page` → `update-page` both succeed and
+      attribute to that user's own account, not a shared identity.
+- [ ] Confirm `tools/list` still advertises 8 tools.
+- [ ] Delete any test page created during verification — don't leave scratch
+      content on the live wiki.
+- [ ] Once all of the above pass, tag **0.6.0**.
 
-      curl -s -X POST https://<your-wiki>/rest.php/mcp/v0 \
-        -H 'Content-Type: application/json' \
-        -H 'Authorization: Bearer <the real token>' \
-        -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update-page","arguments":{"title":"McpTestPage","content":"hi, updated"}}}'
-      ```
-      Expected: both `200` with `"isError":false`. Check
-      `https://<your-wiki>/wiki/Special:Contributions/McpBot` shows both edits
-      attributed to the service account.
-- [ ] Run the Inspector to confirm `tools/list` now advertises 8 tools:
-      ```bash
-      npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
-        --transport http --method tools/list
-      ```
-- [ ] Delete the test page (`Special:Delete` or `action=delete`) once verified
-      — don't leave scratch content on the live wiki.
+## Phase 4 — Resources and prompts (0.7.0 – 0.8.0)
 
-## Phase 4 — Optional
+- [ ] **0.7.0 — `resources/*`:** expose wiki pages as MCP resources
+      (read-only, distinct from the `get-page` tool — lets a client
+      browse/subscribe rather than call a tool per page).
+- [ ] **0.8.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki
+      itself, so wiki editors (not just extension developers) can author
+      reusable prompt templates as ordinary wiki pages; the extension
+      surfaces them via MCP's `prompts/list`/`prompts/get`. Exact
+      page-to-template mapping and templating syntax TBD when this phase is
+      scoped in detail (each of 0.7.0/0.8.0 gets its own
+      code-complete-then-live-verified pair under the existing odd/even
+      convention, scoped once Phase 3 (0.6.0) is done).
+- [ ] Retire the Podman container (the pre-extension way of connecting
+      Claude Code to this wiki) once the above make it fully redundant.
 
-- [ ] Retire the Podman container
-- [ ] `resources/*` for exposing wiki pages as MCP resources
-- [ ] `prompts/*` for TIU-specific templates
-- [ ] Consider publishing the extension
+## Phase 5 — Gallery release (1.0.0)
+
+- [ ] Prepare and publish the extension to the MediaWiki extension gallery
+      as **1.0.0** — the first release meant for operators other than this
+      wiki.
+- [ ] `README.md` install/config story independent of this specific host.
+- [ ] `LICENSE`/`i18n` completeness check.
+- [ ] Confirm the extension's behavior — especially Route B vs Route C
+      auto-detection — makes sense on a wiki this project's author doesn't
+      control.
 
 ## Open questions (settle before Phase 1)
 
@@ -336,9 +378,14 @@ each item below.
       since that doesn't exist until Phase 1 code lands); passed cleanly.
       **Re-confirmed against the actual `/rest.php/mcp/v0` route
       2026-08-24**: `200 OK` with a valid JSON-RPC response. Not blocked.
-- [ ] Is the request-headers beta available on the Claude plan in use?
+- [x] ~~Is the request-headers beta available on the Claude plan in use?~~ —
+      moot: this wiki uses Route C (OAuth) instead of Route B, for reasons
+      unrelated to Claude-side header support — see Phase 3.
 - [ ] Restrict the endpoint to content namespaces, or allowlist in config?
-- [ ] Per-user attribution for edits, or a single service identity?
+- [x] Per-user attribution for edits, or a single service identity? —
+      **decided: per-user**, via Route C (whichever wiki user authorizes the
+      OAuth consumer acts as themselves). Route B (installs without
+      `Extension:OAuth`) keeps its single-service-identity model.
 
 ## Deployment
 

@@ -133,42 +133,83 @@ click Add.
 - **Mitigations:** hard rate limit per IP; strict result-size caps; read-only
   tools only; log every call.
 
-### Route B — static bearer via Claude's request-headers beta
+### Route B — static bearer via a shared secret (shipped 0.5.0; installs without Extension:OAuth only)
 
-Anthropic documents a **Request headers** section in the Add custom connector
-dialog accepting an allowlisted set of header names including `authorization`.
-Enter `Bearer <token>` (scheme included — Claude sends the value verbatim).
-Currently in beta and rolled out gradually; requires contacting Anthropic.
+A single shared secret (`$wgMcpBearerToken`) mapped to one configured service
+account (`$wgMcpServiceUsername`). Simple, no OAuth machinery, works on any
+MediaWiki install. **Live-verified working on installs without
+`Extension:OAuth`** (this project's own unit/integration suite exercises it
+with no OAuth extension present at all). **Does not work on this wiki** — see
+Route C below for why, and `docs/superpowers/specs/2026-08-25-oauth-route-c-design.md`
+for the full account. `McpPostHandler` auto-detects via
+`ExtensionRegistry::isLoaded('OAuth')` and uses this route only when the
+extension isn't loaded; `$wgMcpBearerToken` is otherwise inert.
 
-- **Pros:** trivial server side — compare against a secret in `LocalSettings.php`;
-  enables writes; no OAuth machinery.
-- **Cons:** availability not guaranteed to your account; one shared credential,
-  so no per-user attribution.
+- **Pros:** trivial server side; enables writes; no OAuth machinery; keeps
+  working for any operator who installs this extension on a wiki without
+  `Extension:OAuth`.
+- **Cons:** one shared credential, so no per-user attribution. Anthropic's
+  request-headers beta (letting Claude itself send a custom `Authorization`
+  header from its connector UI) turned out unnecessary to chase further —
+  operators can set the header via any client capable of custom headers, and
+  this wiki's own situation made Route C the priority instead.
 
-### Route C — proper OAuth 2.1 via Extension:OAuth (Phase 3)
+### Route C — proper OAuth 2.1 via Extension:OAuth (Phase 3, shipping 0.5.5 → verify as 0.6.0)
 
-You already have Extension:OAuth 1.1.0, which provides the hard parts:
+This wiki already has Extension:OAuth 1.1.0, which provides the hard parts:
 `/rest.php/oauth2/authorize`, `/rest.php/oauth2/access_token`,
 authorization-code grant, PKCE (S256), public clients, refresh tokens, and
 `/rest.php/oauth2/resource/profile`. Bearer tokens it issues authenticate
-`rest.php` requests, so the MCP route gets a real `Authority`.
+`rest.php` requests, so the MCP route gets a real `Authority` — and per-user:
+whichever wiki user authorizes the consumer acts as themselves, not a shared
+service account.
 
-What it does **not** provide, and you must add:
+**Why this is now Route C's role rather than a fallback:** live testing found
+that `Extension:OAuth`'s `SessionProvider` intercepts *any*
+`Authorization: Bearer` header — including Route B's unrelated shared secret —
+and on failing to validate it as a real OAuth2 token, still installs itself as
+the active session provider with `getAllowedUserRights()` returning `[]`. That
+MediaWiki core mechanism caps *every* permission check for the whole request
+(not just the ambient session user) to that empty set, which is why Route B's
+correctly-matched bearer token and correctly-permissioned service account
+still got refused — see the Phase 3 section above for the full root-cause
+trail. The two schemes cannot coexist on one wiki; on any wiki with
+`Extension:OAuth` loaded, Route C must be used instead of Route B.
 
-1. `/.well-known/oauth-protected-resource` (RFC 9728) — static JSON or a REST route.
-2. `/.well-known/oauth-authorization-server` (RFC 8414) — pointing at the two
-   `oauth2/*` endpoints above, advertising `"code_challenge_methods_supported": ["S256"]`.
-3. A `401` response carrying `WWW-Authenticate` with the resource-metadata URL.
-4. **Dynamic Client Registration (RFC 7591) is absent** — sidestep it by
-   registering one consumer at `Special:OAuthConsumerRegistration/propose/oauth2`
-   and entering its client ID/secret in Claude's *Advanced settings*.
+What Extension:OAuth does **not** provide, and this extension adds:
+
+1. `/.well-known/oauth-protected-resource` (RFC 9728) — a REST route, built
+   dynamically from `$wgServer`/`$wgScriptPath` config rather than a static
+   file, so it can't drift from the real endpoint URL.
+2. `/.well-known/oauth-authorization-server` (RFC 8414) — same approach,
+   pointing at the two `oauth2/*` endpoints above, advertising
+   `"code_challenge_methods_supported": ["S256"]`.
+3. A `401` response carrying `WWW-Authenticate: Bearer realm="mcp",
+   resource_metadata="<url>"` pointing at document 1. Fires specifically when
+   the session provider is OAuth's but the resolved Authority is anonymous —
+   i.e. a failed/invalid OAuth2 token — so a bad token gets a clean 401
+   instead of a confusing tool-level permission error. A genuinely anonymous
+   request with no OAuth attempt at all is unaffected: Route A's existing
+   behavior (anonymous reads work, anonymous writes get refused at the tool
+   level) stays exactly as it is.
+4. **Dynamic Client Registration (RFC 7591) is absent** — confirmed by
+   reading `Extension:OAuth`'s `RestRoutes`: its `/oauth2/client` endpoint
+   requires an already-authenticated wiki *cookie* session (it's the REST
+   form of `Special:OAuthConsumerRegistration/propose`), so it can't be
+   called anonymously by a client the way RFC 7591 envisions. Sidestep it as
+   originally planned: register one consumer manually at
+   `Special:OAuthConsumerRegistration/propose/oauth2` and enter its client
+   ID/secret in Claude's *Advanced settings*.
 
 Verify early that 20i serves `/.well-known/` from your docroot; some hosts
 intercept that path for ACME validation.
 
 **Never** accept a Claude-supplied token and forward it to another API without
 validating it was issued for this server — the spec forbids token passthrough.
-Derive `Authority` from the token's user and run every tool as that user.
+Derive `Authority` from the token's user and run every tool as that user (this
+now happens automatically: `Extension:OAuth`'s own `SessionProvider` already
+resolves `$this->getAuthority()` to the correct per-user identity before our
+code runs).
 
 ## 6. Tool surface
 
@@ -244,22 +285,76 @@ phpcs clean, PHPUnit coverage of the dispatcher's error paths.
 
 ### Phase 3 — Authentication and write tools
 
-Attempt Route B first (ask Anthropic about the request-headers beta — it is a
-day's work versus a fortnight). If unavailable, implement Route C: the two
-`.well-known` documents, the `401`/`WWW-Authenticate` challenge, and a
-manually-registered OAuth consumer. Then add `update-page` and `create-page`
-running as the authenticated user.
+Route B (shared bearer token) and `update-page`/`create-page` shipped as
+0.5.0 — code-complete, unit/integration tested, but **live verification found
+Route B fundamentally incompatible with this wiki**: `Extension:OAuth` is
+loaded here for its own OAuth2 support, and its `SessionProvider` intercepts
+*any* `Authorization: Bearer` header, regardless of whether the token is a
+real OAuth2 access token. On a validation failure it still installs itself as
+the active session provider with empty `getAllowedUserRights()` — a MediaWiki
+core mechanism that caps *every* permission check for the whole request, not
+just the ambient session user, to that empty set. So our own bearer token
+never reaches `RequestAuthenticator` in a meaningful way that matters: even
+once matched, MCPBot's real, correct group rights (`edit`, `createpage`) get
+silently zeroed out by OAuth's failed-token session. Root-caused 2026-08-25
+via live instrumentation (a temporary diagnostic build of `CreatePageTool`,
+reverted) plus reading `Extension:OAuth`'s actual `SessionProvider.php` on the
+host. See `docs/superpowers/specs/2026-08-25-oauth-route-c-design.md` for the
+full design.
 
-**Exit criteria:** an anonymous request to a write tool is refused; an
-authenticated one edits as the correct user and appears in the wiki's history
-with that attribution.
+**Decision:** rather than fight the header collision, use the wiki's
+already-installed `Extension:OAuth` (1.1.0) as Route C — real OAuth 2.1,
+per-user attribution (whichever wiki user authorizes the consumer acts as
+themselves; no single shared service account), reusing the extension's
+existing `/rest.php/oauth2/{authorize,access_token,resource}` endpoints. Our
+own two `.well-known` discovery documents and the `401`/`WWW-Authenticate`
+challenge still need building — `Extension:OAuth` 1.1.0 doesn't serve RFC
+8414/9728 discovery itself (confirmed by reading its `extension.json`'s
+`RestRoutes`). `McpPostHandler` auto-detects which route applies via
+`ExtensionRegistry::isLoaded('OAuth')`: Route B stays fully intact and
+documented for installs *without* `Extension:OAuth`; on installs *with* it,
+`$wgMcpBearerToken` becomes inert and the ambient OAuth-resolved Authority is
+used directly, with a `401` on a detected failed-OAuth-token request (session
+provider is OAuth's, but the resolved Authority is anonymous).
 
-### Phase 4 — Optional
+**Versioning:** this OAuth work ships as **0.5.5** (code-complete, not yet
+live-verified — an odd point release, since 0.5.0 already claimed the odd
+minor slot and its own live verification failed). Once the real
+`/oauth2/authorize` → `/oauth2/access_token` → MCP round trip is verified live
+against this wiki, tag **0.6.0**.
 
-Retire the Podman container. Consider `resources/*` for exposing wiki pages as
-MCP resources, and `prompts/*` for TIU-specific templates. Consider publishing
-the extension — nothing like it appears to exist, and MediaWiki operators will
-want it.
+**Exit criteria:** an anonymous request to a write tool is refused; a real
+OAuth-authenticated user edits as themselves and appears in the wiki's
+history with correct attribution; a request bearing an invalid OAuth2 token
+gets a clean `401` rather than a confusing tool-level permission error.
+
+### Phase 4 — Resources and prompts (0.7.0 – 0.8.0)
+
+- **0.7.0 — `resources/*`:** expose wiki pages as MCP resources (read-only,
+  distinct from the `get-page` tool — lets a client browse/subscribe rather
+  than call a tool per page).
+- **0.8.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki itself,
+  so wiki editors (not just extension developers) can author reusable prompt
+  templates as ordinary wiki pages; the extension surfaces them via MCP's
+  `prompts/list`/`prompts/get`. Exact page-to-template mapping and templating
+  syntax TBD when this phase is scoped in detail.
+- Retire the Podman container (the pre-extension way of connecting Claude
+  Code to this wiki) once the above make it fully redundant.
+
+Each of these is its own code-complete-then-live-verified pair under the
+existing odd/even convention (e.g. 0.7.0 code-complete → verify → next even
+tag), scoped in detail when Phase 3 (0.6.0) is done.
+
+### Phase 5 — Gallery release (1.0.0)
+
+Prepare and publish the extension to the MediaWiki extension gallery
+(`https://www.mediawiki.org/wiki/Special:ExtensionDistributor` / the
+extension registry) as **1.0.0** — the first release meant for operators
+other than this wiki. Needs: a proper `README.md` install/config story
+independent of this specific host, a real version of `LICENSE`/`i18n`
+completeness check, and confirming the extension's behavior (especially
+Route B vs Route C auto-detection) makes sense on a wiki this project's
+author doesn't control.
 
 ## 8. Risk register
 
