@@ -222,11 +222,17 @@ git commit -m "feat: add VerboseErrorReason numbered error taxonomy"
 **Interfaces:**
 - Consumes: `MediaWiki\Permissions\Authority` (core).
 - Produces: `AuthenticationOutcome::success( Authority $authority ): self`,
-  `AuthenticationOutcome::failure( int $reasonCode ): self`,
-  `getAuthority(): ?Authority`, `getFailureReason(): ?int`. Task 3
-  (`RequestAuthenticator`) and Task 5 (`McpPostHandler::resolveOAuthAuthority()`)
-  both return this type; Task 4 wires the consuming side in
-  `McpPostHandler::execute()`.
+  `AuthenticationOutcome::failure( int $reasonCode, ?string $detail = null ): self`,
+  `getAuthority(): ?Authority`, `getFailureReason(): ?int`,
+  `getFailureDetail(): ?string`. The `$detail` string is the human-readable
+  explanation for spec §6.2's taxonomy (e.g. "Bearer token did not match
+  the configured secret.") — `VerboseErrorReason::format()` (Task 1) needs
+  both the numeric code and this string to build a verbose message, and the
+  code alone can't carry it: only the branch that detected the failure
+  (`RequestAuthenticator`, Task 3; `McpPostHandler::resolveOAuthAuthority()`,
+  Task 5) knows the detail text, so it must travel with the outcome, not be
+  reconstructed later from the code alone. Task 3 and Task 5 both return
+  this type; Task 4 wires the consuming side in `McpPostHandler::execute()`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -255,13 +261,23 @@ class AuthenticationOutcomeTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( $authority, $outcome->getAuthority() );
 		$this->assertNull( $outcome->getFailureReason() );
+		$this->assertNull( $outcome->getFailureDetail() );
 	}
 
-	public function testFailureCarriesTheReasonAndNoAuthority(): void {
-		$outcome = AuthenticationOutcome::failure( 9 );
+	public function testFailureWithDetailCarriesBothAndNoAuthority(): void {
+		$outcome = AuthenticationOutcome::failure( 9, 'Bearer token did not match the configured secret.' );
 
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( 9, $outcome->getFailureReason() );
+		$this->assertSame( 'Bearer token did not match the configured secret.', $outcome->getFailureDetail() );
+	}
+
+	public function testFailureWithoutDetailLeavesDetailNull(): void {
+		$outcome = AuthenticationOutcome::failure( 11 );
+
+		$this->assertNull( $outcome->getAuthority() );
+		$this->assertSame( 11, $outcome->getFailureReason() );
+		$this->assertNull( $outcome->getFailureDetail() );
 	}
 }
 ```
@@ -300,18 +316,20 @@ final class AuthenticationOutcome {
 
 	private ?Authority $authority;
 	private ?int $failureReason;
+	private ?string $failureDetail;
 
-	private function __construct( ?Authority $authority, ?int $failureReason ) {
+	private function __construct( ?Authority $authority, ?int $failureReason, ?string $failureDetail ) {
 		$this->authority = $authority;
 		$this->failureReason = $failureReason;
+		$this->failureDetail = $failureDetail;
 	}
 
 	public static function success( Authority $authority ): self {
-		return new self( $authority, null );
+		return new self( $authority, null, null );
 	}
 
-	public static function failure( int $reasonCode ): self {
-		return new self( null, $reasonCode );
+	public static function failure( int $reasonCode, ?string $detail = null ): self {
+		return new self( null, $reasonCode, $detail );
 	}
 
 	public function getAuthority(): ?Authority {
@@ -320,6 +338,10 @@ final class AuthenticationOutcome {
 
 	public function getFailureReason(): ?int {
 		return $this->failureReason;
+	}
+
+	public function getFailureDetail(): ?string {
+		return $this->failureDetail;
 	}
 }
 ```
@@ -331,7 +353,7 @@ cd mediawiki-core
 php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Auth/AuthenticationOutcomeTest.php
 ```
 
-Expected: PASS (2/2, plus `@covers`-validity check).
+Expected: PASS (3/3, plus `@covers`-validity check).
 
 - [ ] **Step 5: Commit**
 
@@ -421,6 +443,10 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$outcome = $authenticator->authenticate( 'secret', $this->fallback() );
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( VerboseErrorReason::ROUTE_B_MALFORMED_HEADER, $outcome->getFailureReason() );
+		$this->assertSame(
+			'Authorization header did not match the expected "Bearer <token>" format.',
+			$outcome->getFailureDetail()
+		);
 
 		$outcome2 = $authenticator->authenticate( 'Basic secret', $this->fallback() );
 		$this->assertNull( $outcome2->getAuthority() );
@@ -433,6 +459,10 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( VerboseErrorReason::ROUTE_B_TOKEN_MISMATCH, $outcome->getFailureReason() );
+		$this->assertSame(
+			'Bearer token did not match the configured secret.',
+			$outcome->getFailureDetail()
+		);
 	}
 
 	public function testCorrectTokenWithMisconfiguredServiceUsernameIsRejectedWithServiceUserReason(): void {
@@ -441,6 +471,10 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED, $outcome->getFailureReason() );
+		$this->assertSame(
+			'McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.',
+			$outcome->getFailureDetail()
+		);
 	}
 
 	public function testCorrectTokenWithUnknownServiceUserIsRejectedWithServiceUserReason(): void {
@@ -451,6 +485,10 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$outcome = $authenticator->authenticate( 'Bearer secret', $this->fallback() );
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED, $outcome->getFailureReason() );
+		$this->assertSame(
+			'McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.',
+			$outcome->getFailureDetail()
+		);
 	}
 
 	public function testCorrectTokenWithUnregisteredServiceUserIsRejectedWithServiceUserReason(): void {
@@ -463,6 +501,10 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$outcome = $authenticator->authenticate( 'Bearer secret', $this->fallback() );
 		$this->assertNull( $outcome->getAuthority() );
 		$this->assertSame( VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED, $outcome->getFailureReason() );
+		$this->assertSame(
+			'McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.',
+			$outcome->getFailureDetail()
+		);
 	}
 
 	public function testCorrectTokenWithValidServiceUserReturnsThatAuthority(): void {
@@ -553,21 +595,33 @@ final class RequestAuthenticator {
 		}
 
 		if ( !preg_match( '/^Bearer\s+(.+)$/i', $authorizationHeader, $matches ) ) {
-			return AuthenticationOutcome::failure( VerboseErrorReason::ROUTE_B_MALFORMED_HEADER );
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_B_MALFORMED_HEADER,
+				'Authorization header did not match the expected "Bearer <token>" format.'
+			);
 		}
 
 		if ( !hash_equals( $configuredToken, $matches[1] ) ) {
-			return AuthenticationOutcome::failure( VerboseErrorReason::ROUTE_B_TOKEN_MISMATCH );
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_B_TOKEN_MISMATCH,
+				'Bearer token did not match the configured secret.'
+			);
 		}
 
 		$serviceUsername = $this->config->get( 'McpServiceUsername' );
 		if ( !is_string( $serviceUsername ) || $serviceUsername === '' ) {
-			return AuthenticationOutcome::failure( VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED );
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED,
+				'McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.'
+			);
 		}
 
 		$serviceUser = $this->userFactory->newFromName( $serviceUsername );
 		if ( $serviceUser === null || !$serviceUser->isRegistered() ) {
-			return AuthenticationOutcome::failure( VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED );
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_B_SERVICE_USER_MISCONFIGURED,
+				'McpServiceUsername is not configured or does not name a registered account — check LocalSettings.php.'
+			);
 		}
 
 		return AuthenticationOutcome::success( $serviceUser );
@@ -1096,7 +1150,8 @@ with:
 			$response = $this->httpErrorResponse(
 				401,
 				'Authentication failed.',
-				$outcome->getFailureReason()
+				$outcome->getFailureReason(),
+				$outcome->getFailureDetail()
 			);
 			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
 			return $response;
@@ -1149,10 +1204,20 @@ git commit -m "feat: wire verbose error reasons into all existing McpPostHandler
 **Files:**
 - Modify: `includes/Rest/McpPostHandler.php`
 - Modify: `tests/phpunit/unit/Rest/McpPostHandlerTest.php`
+- Create: `tests/phpunit/unit/Rest/OAuthSessionProviderFixture.php`
 
 **Interfaces:**
 - Consumes: `AuthenticationOutcome`/`VerboseErrorReason` (already wired by
   Task 4), `MediaWiki\Registration\ExtensionRegistry` (core).
+- Produces (test-only): a conditionally-declared
+  `MediaWiki\Extension\OAuth\SessionProvider` stub class, `require_once`'d
+  from `McpPostHandlerTest.php`. `resolveOAuthAuthority()`'s `instanceof`
+  check needs a *real, loadable* class with that exact name to test against
+  — `class_exists()` returns false for an unloaded class regardless of what
+  a mock claims to be, so mocking the real (uninstalled) OAuth class would
+  fatal with "class does not exist." The stub is guarded by
+  `class_exists( ..., false )` so it never redeclares if a real
+  `Extension:OAuth` install ever is present in the same test run.
 - Produces: `McpPostHandler::__construct( ..., ?LoggerInterface $logger =
   null, ?bool $oauthExtensionLoaded = null )` — one new optional trailing
   constructor parameter, defaulting to a real
@@ -1165,8 +1230,43 @@ git commit -m "feat: wire verbose error reasons into all existing McpPostHandler
 
 - [ ] **Step 1: Write the failing tests**
 
-Add these test methods to `tests/phpunit/unit/Rest/McpPostHandlerTest.php`.
-First, extend `newHandler()` to accept the new constructor parameter:
+First, create `tests/phpunit/unit/Rest/OAuthSessionProviderFixture.php` —
+this is what makes the OAuth-session tests below possible without a real
+`Extension:OAuth` install:
+
+```php
+<?php
+
+declare( strict_types = 1 );
+
+namespace MediaWiki\Extension\OAuth;
+
+// Test-only stand-in for Extension:OAuth's real SessionProvider class.
+// McpPostHandler::resolveOAuthAuthority() checks
+// `class_exists( '\MediaWiki\Extension\OAuth\SessionProvider' )` before an
+// `instanceof` test — class_exists() returns false for a class that isn't
+// actually loaded, regardless of what a PHPUnit mock claims to be, so
+// mocking the real (uninstalled) class would fatal with "class does not
+// exist" rather than behave like a normal mock. Declaring a minimal real
+// class with the exact same fully-qualified name makes both class_exists()
+// and instanceof behave correctly in this test file. Guarded so it never
+// redeclares if a real Extension:OAuth install is ever present in the same
+// test run.
+if ( !class_exists( SessionProvider::class, false ) ) {
+	class SessionProvider {
+	}
+}
+```
+
+Add this `require_once` to `tests/phpunit/unit/Rest/McpPostHandlerTest.php`,
+directly after its `use` import block and before the `class
+McpPostHandlerTest` declaration:
+
+```php
+require_once __DIR__ . '/OAuthSessionProviderFixture.php';
+```
+
+Then extend `newHandler()` to accept the new constructor parameter:
 
 ```php
 	private function newHandler(
@@ -1366,7 +1466,7 @@ Update the property list and constructor:
 	}
 ```
 
-Replace the bearer-auth block from Task 4's Step 5 with:
+Replace the bearer-auth block from Task 4's Step 6 with:
 
 ```php
 		$bearerHeader = $this->getRequest()->getHeaderLine( 'Authorization' ) ?: null;
@@ -1378,7 +1478,8 @@ Replace the bearer-auth block from Task 4's Step 5 with:
 			$response = $this->httpErrorResponse(
 				401,
 				'Authentication failed.',
-				$outcome->getFailureReason()
+				$outcome->getFailureReason(),
+				$outcome->getFailureDetail()
 			);
 			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
 			return $response;
@@ -1409,7 +1510,10 @@ Add the new private method, near `isAllowedOrigin()`:
 			&& $provider instanceof \MediaWiki\Extension\OAuth\SessionProvider;
 
 		if ( $isOAuthSession && !$authority->isRegistered() ) {
-			return AuthenticationOutcome::failure( VerboseErrorReason::ROUTE_C_OAUTH_TOKEN_INVALID );
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_C_OAUTH_TOKEN_INVALID,
+				'OAuth token invalid, expired, or unrecognized.'
+			);
 		}
 
 		return AuthenticationOutcome::success( $authority );
@@ -1451,7 +1555,8 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add includes/Rest/McpPostHandler.php tests/phpunit/unit/Rest/McpPostHandlerTest.php
+git add includes/Rest/McpPostHandler.php tests/phpunit/unit/Rest/McpPostHandlerTest.php \
+  tests/phpunit/unit/Rest/OAuthSessionProviderFixture.php
 git commit -m "feat: auto-detect Route C (OAuth) via ExtensionRegistry, add resolveOAuthAuthority"
 ```
 
