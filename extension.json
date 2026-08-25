@@ -19,6 +19,9 @@
 			"i18n"
 		]
 	},
+	"ServiceWiringFiles": [
+		"includes/ServiceWiring.php"
+	],
 	"RestRoutes": [
 		{
 			"path": "/mcp/v0",
@@ -30,7 +33,9 @@
 				"TitleFactory",
 				"MainConfig",
 				"ConnectionProvider",
-				"MainObjectStash"
+				"MainObjectStash",
+				"WikiPageFactory",
+				"Mcp.RequestAuthenticator"
 			]
 		}
 	],
@@ -46,6 +51,14 @@
 		"McpRateLimitWindow": {
 			"value": 60,
 			"description": "Time window, in seconds, over which McpRateLimit is enforced."
+		},
+		"McpBearerToken": {
+			"value": "",
+			"description": "Shared-secret bearer token for Route B authentication (PLAN.md §5). Empty (default) disables bearer auth entirely — any Authorization header is ignored and requests fall back to Route A's anonymous Authority. Never commit a real value; set it in LocalSettings.php."
+		},
+		"McpServiceUsername": {
+			"value": "",
+			"description": "Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for McpBearerToken to have any effect."
 		}
 	},
 	"manifest_version": 2

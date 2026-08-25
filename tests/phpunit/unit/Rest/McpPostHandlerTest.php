@@ -5,11 +5,13 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Unit\Rest;
 
 use MediaWiki\Config\HashConfig;
+use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Rest\McpPostHandler;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
+use MediaWiki\User\UserFactory;
 use MediaWiki\User\UserIdentityValue;
 use MediaWikiUnitTestCase;
 use Psr\Log\LoggerInterface;
@@ -26,12 +28,15 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	private function newHandler(
 		array $configOverrides = [],
 		?HashBagOStuff $cache = null,
-		?LoggerInterface $logger = null
+		?LoggerInterface $logger = null,
+		?RequestAuthenticator $requestAuthenticator = null
 	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
 			'McpRateLimit' => 3,
 			'McpRateLimitWindow' => 60,
+			'McpBearerToken' => '',
+			'McpServiceUsername' => '',
 		] );
 
 		return new McpPostHandler(
@@ -41,6 +46,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$config,
 			$this->createMock( IConnectionProvider::class ),
 			$cache ?? new HashBagOStuff(),
+			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
+			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
 			$logger
 		);
 	}
@@ -207,9 +214,16 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpAllowedOrigins' => [],
 				'McpRateLimit' => 0,
 				'McpRateLimitWindow' => 60,
+				'McpBearerToken' => '',
+				'McpServiceUsername' => '',
 			] ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
+			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
+			new RequestAuthenticator(
+				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
+				$this->createMock( UserFactory::class )
+			),
 			$logger
 		);
 
@@ -247,9 +261,16 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpAllowedOrigins' => [],
 				'McpRateLimit' => 0,
 				'McpRateLimitWindow' => 60,
+				'McpBearerToken' => '',
+				'McpServiceUsername' => '',
 			] ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
+			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
+			new RequestAuthenticator(
+				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
+				$this->createMock( UserFactory::class )
+			),
 			$logger
 		);
 
@@ -384,5 +405,88 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->newSessionFromIp( '10.0.1.2' )
 		);
 		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testValidBearerTokenReachesDispatcherAsServiceUser(): void {
+		$serviceUser = $this->createMock( \MediaWiki\User\User::class );
+		$serviceUser->method( 'isRegistered' )->willReturn( true );
+		$userFactory = $this->createMock( UserFactory::class );
+		$userFactory->method( 'newFromName' )->with( 'McpBot' )->willReturn( $serviceUser );
+
+		$config = new HashConfig( [
+			'McpAllowedOrigins' => [],
+			'McpRateLimit' => 0,
+			'McpRateLimitWindow' => 60,
+			'McpBearerToken' => 'secret-token',
+			'McpServiceUsername' => 'McpBot',
+		] );
+		$authenticator = new RequestAuthenticator( $config, $userFactory );
+
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Authorization' => 'Bearer secret-token',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler(
+				[ 'McpBearerToken' => 'secret-token', 'McpServiceUsername' => 'McpBot' ],
+				null,
+				null,
+				$authenticator
+			),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.2.1' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testInvalidBearerTokenIsRejectedWith401(): void {
+		$config = new HashConfig( [
+			'McpAllowedOrigins' => [],
+			'McpRateLimit' => 0,
+			'McpRateLimitWindow' => 60,
+			'McpBearerToken' => 'secret-token',
+			'McpServiceUsername' => 'McpBot',
+		] );
+		$authenticator = new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) );
+
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Authorization' => 'Bearer wrong-token',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler(
+				[ 'McpBearerToken' => 'secret-token', 'McpServiceUsername' => 'McpBot' ],
+				null,
+				null,
+				$authenticator
+			),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.2.2' )
+		);
+
+		$this->assertSame( 401, $response->getStatusCode() );
+		$this->assertSame( 'Bearer realm="mcp"', $response->getHeaderLine( 'WWW-Authenticate' ) );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
 	}
 }
