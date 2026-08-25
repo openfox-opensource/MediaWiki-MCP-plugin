@@ -59,6 +59,10 @@
 		"McpServiceUsername": {
 			"value": "",
 			"description": "Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for McpBearerToken to have any effect."
+		},
+		"McpVerboseErrors": {
+			"value": false,
+			"description": "When true, every MCP endpoint rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its message — see docs/superpowers/specs/2026-08-25-oauth-route-c-design.md §6. Off by default: these are error responses on a public endpoint, and verbose detail (rate-limit thresholds, exact config problems) can reveal infrastructure details to any caller, including anonymous or malicious ones. Enable only for controlled debugging, not as a production default."
 		}
 	},
 	"manifest_version": 2

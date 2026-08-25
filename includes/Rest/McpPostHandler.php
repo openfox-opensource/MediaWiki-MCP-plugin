@@ -107,18 +107,34 @@ final class McpPostHandler extends Handler {
 		$origin = $this->getRequest()->getHeaderLine( 'Origin' );
 		if ( $origin !== '' && !$this->isAllowedOrigin( $origin ) ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			return $this->httpErrorResponse( 403, 'Origin not allowed' );
+			return $this->httpErrorResponse(
+				403,
+				'Origin not allowed',
+				VerboseErrorReason::ORIGIN_REJECTED,
+				"Origin '$origin' is not in the configured allowlist."
+			);
 		}
 
 		if ( $this->isRateLimited( $clientIp ) ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			return $this->httpErrorResponse( 429, 'Too many requests' );
+			return $this->httpErrorResponse(
+				429,
+				'Too many requests',
+				VerboseErrorReason::RATE_LIMITED,
+				'Rate limit exceeded: ' . $this->config->get( 'McpRateLimit' )
+					. ' requests per ' . $this->config->get( 'McpRateLimitWindow' ) . 's for this IP.'
+			);
 		}
 
 		$rawBody = $this->getRequest()->getBody()->getContents();
 		if ( strlen( $rawBody ) > self::MAX_BODY_BYTES ) {
 			$this->logRequest( null, null, null, $clientIp, $startTime );
-			return $this->httpErrorResponse( 413, 'Request body too large' );
+			return $this->httpErrorResponse(
+				413,
+				'Request body too large',
+				VerboseErrorReason::BODY_TOO_LARGE,
+				'Request body was ' . strlen( $rawBody ) . ' bytes; limit is ' . self::MAX_BODY_BYTES . ' bytes.'
+			);
 		}
 
 		try {
@@ -162,17 +178,27 @@ final class McpPostHandler extends Handler {
 			}
 		} catch ( HttpException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-			return $this->httpErrorResponse( (int)$e->getCode(), $e->getMessage() );
+			return $this->httpErrorResponse(
+				(int)$e->getCode(),
+				$e->getMessage(),
+				VerboseErrorReason::UNSUPPORTED_PROTOCOL_VERSION
+			);
 		}
 
 		$bearerHeader = $this->getRequest()->getHeaderLine( 'Authorization' ) ?: null;
-		$authority = $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
-		if ( $authority === null ) {
+		$outcome = $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
+		if ( $outcome->getAuthority() === null ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-			$response = $this->httpErrorResponse( 401, 'Invalid bearer token' );
+			$response = $this->httpErrorResponse(
+				401,
+				'Authentication failed.',
+				$outcome->getFailureReason(),
+				$outcome->getFailureDetail()
+			);
 			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
 			return $response;
 		}
+		$authority = $outcome->getAuthority();
 
 		try {
 			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
@@ -232,20 +258,37 @@ final class McpPostHandler extends Handler {
 	 * rejections, and the router's own exception-to-response conversion never
 	 * adds it.
 	 */
-	private function httpErrorResponse( int $code, string $message ): Response {
+	private function httpErrorResponse(
+		int $code,
+		string $message,
+		?int $reasonCode = null,
+		?string $detail = null
+	): Response {
+		if ( $reasonCode !== null && $this->config->get( 'McpVerboseErrors' ) ) {
+			$message .= VerboseErrorReason::format( $reasonCode, $detail );
+		}
 		$response = $this->getResponseFactory()->createHttpError( $code, [ 'message' => $message ] );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;
 	}
 
 	private function decodeBody( string $rawBody ): array {
+		$verbose = (bool)$this->config->get( 'McpVerboseErrors' );
+
 		if ( $rawBody === '' ) {
-			throw new RpcException( ErrorCode::PARSE_ERROR, 'Empty request body' );
+			throw new RpcException(
+				ErrorCode::PARSE_ERROR,
+				'Empty request body' . ( $verbose ? VerboseErrorReason::format( VerboseErrorReason::PARSE_ERROR ) : '' )
+			);
 		}
 
 		$decoded = json_decode( $rawBody, true );
 		if ( json_last_error() !== JSON_ERROR_NONE ) {
-			throw new RpcException( ErrorCode::PARSE_ERROR, 'Parse error: ' . json_last_error_msg() );
+			throw new RpcException(
+				ErrorCode::PARSE_ERROR,
+				'Parse error: ' . json_last_error_msg()
+					. ( $verbose ? VerboseErrorReason::format( VerboseErrorReason::PARSE_ERROR ) : '' )
+			);
 		}
 
 		// json_decode(..., true) can't tell a JSON object from a JSON array
@@ -254,11 +297,19 @@ final class McpPostHandler extends Handler {
 		// flag instead, so an empty object isn't misclassified as a batch.
 		if ( is_array( json_decode( $rawBody ) ) ) {
 			// Batching was removed in MCP 2025-06-18 (see PLAN.md §4).
-			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Batch requests are not supported' );
+			throw new RpcException(
+				ErrorCode::INVALID_REQUEST,
+				'Batch requests are not supported'
+					. ( $verbose ? VerboseErrorReason::format( VerboseErrorReason::INVALID_REQUEST_SHAPE ) : '' )
+			);
 		}
 
 		if ( !is_array( $decoded ) ) {
-			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Request body must be a JSON object' );
+			throw new RpcException(
+				ErrorCode::INVALID_REQUEST,
+				'Request body must be a JSON object'
+					. ( $verbose ? VerboseErrorReason::format( VerboseErrorReason::INVALID_REQUEST_SHAPE ) : '' )
+			);
 		}
 
 		return $decoded;
