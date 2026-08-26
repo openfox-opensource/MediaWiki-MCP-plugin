@@ -57,6 +57,22 @@ class GetRecentChangesToolTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( $title, $result['content'][0]['text'] );
 	}
 
+	public function testDeletedRowIsExcludedWithoutDeletedhistory(): void {
+		$title = 'RcDeletedTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'x' );
+
+		$this->getDb()->newUpdateQueryBuilder()
+			->update( 'recentchanges' )
+			->set( [ 'rc_deleted' => 1 ] )
+			->where( [ 'rc_title' => $title ] )
+			->caller( __METHOD__ )
+			->execute();
+
+		$result = $this->newTool()->execute( [ 'limit' => 50 ], $this->newAuthority() )->toArray();
+
+		$this->assertStringNotContainsString( $title, $result['content'][0]['text'] );
+	}
+
 	public function testNonIntegerLimitIsAnError(): void {
 		$result = $this->newTool()->execute( [ 'limit' => 'lots' ], $this->newAuthority() )->toArray();
 		$this->assertTrue( $result['isError'] );
