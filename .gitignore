@@ -30,3 +30,7 @@ LocalSettings.*.php
 
 # Logs
 *.log
+
+# Local dev worktrees and Subagent-Driven Development scratch workspace
+/.worktrees/
+/.superpowers/
