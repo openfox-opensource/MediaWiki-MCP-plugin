@@ -16,6 +16,7 @@ use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
 use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
+use MediaWiki\Extension\Mcp\Tools\GetSiteInfoTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
@@ -29,6 +30,7 @@ use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
 use Psr\Log\LoggerInterface;
 use SearchEngineFactory;
@@ -51,6 +53,7 @@ final class McpPostHandler extends Handler {
 	private SearchEngineFactory $searchEngineFactory;
 	private TitleFactory $titleFactory;
 	private Config $config;
+	private NamespaceInfo $namespaceInfo;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -63,6 +66,7 @@ final class McpPostHandler extends Handler {
 		SearchEngineFactory $searchEngineFactory,
 		TitleFactory $titleFactory,
 		Config $config,
+		NamespaceInfo $namespaceInfo,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -74,6 +78,7 @@ final class McpPostHandler extends Handler {
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
+		$this->namespaceInfo = $namespaceInfo;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -390,6 +395,7 @@ final class McpPostHandler extends Handler {
 			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
 		);
 		$registry->register( new WhoamiTool() );
+		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
 		return $registry;
 	}
 }
