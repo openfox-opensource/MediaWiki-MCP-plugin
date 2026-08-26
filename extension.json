@@ -41,6 +41,7 @@
 				"TitleFactory",
 				"MainConfig",
 				"NamespaceInfo",
+				"BacklinkCacheFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",

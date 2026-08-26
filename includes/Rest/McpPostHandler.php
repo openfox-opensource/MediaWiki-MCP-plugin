@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
+use MediaWiki\Cache\BacklinkCacheFactory;
 use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
@@ -13,6 +14,7 @@ use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
@@ -56,6 +58,7 @@ final class McpPostHandler extends Handler {
 	private TitleFactory $titleFactory;
 	private Config $config;
 	private NamespaceInfo $namespaceInfo;
+	private BacklinkCacheFactory $backlinkCacheFactory;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -69,6 +72,7 @@ final class McpPostHandler extends Handler {
 		TitleFactory $titleFactory,
 		Config $config,
 		NamespaceInfo $namespaceInfo,
+		BacklinkCacheFactory $backlinkCacheFactory,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -81,6 +85,7 @@ final class McpPostHandler extends Handler {
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
 		$this->namespaceInfo = $namespaceInfo;
+		$this->backlinkCacheFactory = $backlinkCacheFactory;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -401,6 +406,9 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
 		$registry->register(
 			new GetRecentChangesTool( $this->connectionProvider, $this->titleFactory )
+		);
+		$registry->register(
+			new GetLinksHereTool( $this->titleFactory, $this->backlinkCacheFactory )
 		);
 		return $registry;
 	}
