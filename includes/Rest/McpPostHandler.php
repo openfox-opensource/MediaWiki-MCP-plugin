@@ -16,6 +16,7 @@ use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
+use MediaWiki\Extension\Mcp\Tools\GetRecentChangesTool;
 use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\GetSiteInfoTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
@@ -398,6 +399,9 @@ final class McpPostHandler extends Handler {
 		);
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
+		$registry->register(
+			new GetRecentChangesTool( $this->connectionProvider, $this->titleFactory )
+		);
 		return $registry;
 	}
 }
