@@ -22,6 +22,14 @@
 	"ServiceWiringFiles": [
 		"includes/ServiceWiring.php"
 	],
+	"Hooks": {
+		"LoadExtensionSchemaUpdates": "main"
+	},
+	"HookHandlers": {
+		"main": {
+			"class": "MediaWiki\\Extension\\Mcp\\Hooks\\SchemaHooks"
+		}
+	},
 	"RestRoutes": [
 		{
 			"path": "/mcp/v0",

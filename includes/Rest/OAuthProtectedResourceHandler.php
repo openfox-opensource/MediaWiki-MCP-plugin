@@ -12,12 +12,13 @@ use MediaWiki\Rest\Handler;
  * OAuth-capable MCP client can discover this server's authorization server
  * from the resource_metadata URL in a 401's WWW-Authenticate header.
  *
- * Served under /rest.php/ rather than the site root — RFC 9728 §5.1 has the
- * client fetch whatever URL the challenge names literally, so this doesn't
- * need to live at the conventional root-level path. See
- * docs/superpowers/specs/2026-08-25-oauth-route-c-design.md §3.2 for the
- * root-vs-REST-route tradeoff and the plan to verify this live before
- * assuming it's sufficient for every real client.
+ * Also served as a static file at the literal site root by
+ * Hooks\SchemaHooks (regenerated on every maintenance/update.php run) —
+ * live testing found that a real client's RFC 8414 second-hop discovery
+ * resolves relative to the bare authorization-server issuer, not wherever
+ * this REST route happens to live, so the root-level copy is load-bearing,
+ * not just a convenience. See
+ * docs/superpowers/specs/2026-08-25-oauth-route-c-design.md §3.2.
  */
 final class OAuthProtectedResourceHandler extends Handler {
 
@@ -32,12 +33,8 @@ final class OAuthProtectedResourceHandler extends Handler {
 	}
 
 	public function execute() {
-		$server = $this->config->get( 'CanonicalServer' );
-		$restPath = $this->config->get( 'RestPath' );
-
-		return $this->getResponseFactory()->createJson( [
-			'resource' => $server . $restPath . '/mcp/v0',
-			'authorization_servers' => [ $server ],
-		] );
+		return $this->getResponseFactory()->createJson(
+			OAuthDiscoveryDocuments::protectedResource( $this->config )
+		);
 	}
 }
