@@ -233,3 +233,18 @@ names. Both silently report "No tests executed!" rather than erroring, so
 don't rely on `composer phpunit:integration` to have actually run this
 extension's integration tests — use the two commands above instead, which
 were verified to actually execute them.
+
+**Windows note:** if this machine has `core.autocrlf=true` set in git config
+(a personal/global setting, not something this repo controls or should
+change), `composer test`'s `phpcs` step will report
+`Generic.Files.LineEndings.InvalidEOLChar` on files across the entire repo,
+including ones you never touched — git rewrites LF to CRLF on checkout for
+every file, but the *committed* blobs stay pure LF (verify with `git
+show HEAD:<path>` vs. the on-disk copy, or `git cat-file -p
+:<path>` for a staged file). This is not a real defect; three separate
+implementation sessions independently rediscovered and confirmed this before
+it was written down here. To check only the files you actually changed:
+`vendor/bin/phpcs <files...>` (bypassing the repo-wide `phpcs -sp` in
+`composer test`), or `vendor/bin/phpcs -sp --exclude=Generic.Files.LineEndings`
+to see everything else cleanly. Do not change `core.autocrlf` to fix
+this — it's a machine-wide git setting outside this repo's scope.
