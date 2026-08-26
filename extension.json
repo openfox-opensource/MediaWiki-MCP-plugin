@@ -37,6 +37,14 @@
 				"WikiPageFactory",
 				"Mcp.RequestAuthenticator"
 			]
+		},
+		{
+			"path": "/.well-known/oauth-protected-resource",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\Mcp\\Rest\\OAuthProtectedResourceHandler",
+			"services": [
+				"MainConfig"
+			]
 		}
 	],
 	"config": {
