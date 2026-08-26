@@ -340,22 +340,25 @@ each item below.
       `editpage`; owner-only is fine for a single-operator test), get it
       approved, and enter its client ID/secret in Claude's custom connector
       *Advanced settings*.
-- [ ] Confirm discovery: `curl https://<your-wiki>/.well-known/oauth-protected-resource`
-      and `.../.well-known/oauth-authorization-server` both return well-formed
-      JSON pointing at the real `/rest.php/oauth2/*` endpoints.
+- [ ] Confirm discovery: `curl https://<your-wiki>/rest.php/.well-known/oauth-protected-resource`
+      and `.../rest.php/.well-known/oauth-authorization-server` both return
+      well-formed JSON pointing at the real `/rest.php/oauth2/*` endpoints.
 - [ ] Confirm the *full* discovery chain a standards-compliant client would
       actually walk, not just that both documents individually return
-      valid JSON: fetch `/.well-known/oauth-protected-resource`, read its
-      `authorization_servers` entry, and confirm that value plus
+      valid JSON: fetch `/rest.php/.well-known/oauth-protected-resource`,
+      read its `authorization_servers` entry, and confirm that value plus
       `/.well-known/oauth-authorization-server` (per RFC 8414 §3's
-      construction algorithm) actually resolves to the second document —
-      i.e. that a real client deriving the URL rather than being handed it
-      literally can still complete discovery. If it can't (this extension
-      currently serves both documents under `/rest.php/`, which may not
-      match where a client constructs the authorization-server URL for a
-      bare-origin issuer), the fallback is serving both documents from the
-      literal site root instead — this host's Phase 0 probe already
-      confirmed root-level `.well-known/` files are servable here (see
+      construction algorithm — this is the bare-root path a client derives
+      from a bare-origin issuer, NOT the `/rest.php/`-prefixed path the
+      first fetch used) actually resolves to the second document — i.e.
+      that a real client deriving the URL rather than being handed it
+      literally can still complete discovery. It likely can't as currently
+      served: this extension serves both documents under `/rest.php/`,
+      which doesn't match where a client constructs the
+      authorization-server URL for a bare-origin issuer. If confirmed
+      broken, the fallback is serving both documents from the literal site
+      root instead — this host's Phase 0 probe already confirmed
+      root-level `.well-known/` files are servable here (see
       `phase0/README.md`), so that fallback has no unknowns of its own,
       only the extra step of it not shipping as cleanly as part of the
       portable extension package.
