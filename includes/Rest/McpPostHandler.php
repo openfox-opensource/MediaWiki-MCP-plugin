@@ -203,7 +203,15 @@ final class McpPostHandler extends Handler {
 				$outcome->getFailureReason(),
 				$outcome->getFailureDetail()
 			);
-			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
+			$wwwAuthenticate = 'Bearer realm="mcp"';
+			if ( $this->oauthExtensionLoaded ) {
+				$server = $this->config->get( 'CanonicalServer' );
+				$scriptPath = $this->config->get( 'ScriptPath' );
+				$wwwAuthenticate .= ', resource_metadata="'
+					. "$server$scriptPath/rest.php/.well-known/oauth-protected-resource"
+					. '"';
+			}
+			$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
 			return $response;
 		}
 		$authority = $outcome->getAuthority();

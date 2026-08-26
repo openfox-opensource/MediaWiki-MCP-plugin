@@ -45,6 +45,14 @@
 			"services": [
 				"MainConfig"
 			]
+		},
+		{
+			"path": "/.well-known/oauth-authorization-server",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\Mcp\\Rest\\OAuthAuthorizationServerHandler",
+			"services": [
+				"MainConfig"
+			]
 		}
 	],
 	"config": {

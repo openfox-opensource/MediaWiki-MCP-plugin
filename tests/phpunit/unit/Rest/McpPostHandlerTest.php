@@ -760,11 +760,22 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
-	public function testOAuthLoadedWithAnonymousResultReturns401(): void {
+	public function testOAuthLoadedWithAnonymousResultReturns401WithResourceMetadata(): void {
 		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ], null, null, null, true ),
+			$this->newHandler(
+				[
+					'McpRateLimit' => 0,
+					'McpVerboseErrors' => true,
+					'CanonicalServer' => 'https://wiki.example',
+					'ScriptPath' => '',
+				],
+				null,
+				null,
+				null,
+				true
+			),
 			$this->newRequest(),
 			[],
 			[],
@@ -775,7 +786,11 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		);
 
 		$this->assertSame( 401, $response->getStatusCode() );
-		$this->assertSame( 'Bearer realm="mcp"', $response->getHeaderLine( 'WWW-Authenticate' ) );
+		$this->assertSame(
+			'Bearer realm="mcp", resource_metadata="https://wiki.example'
+				. '/rest.php/.well-known/oauth-protected-resource"',
+			$response->getHeaderLine( 'WWW-Authenticate' )
+		);
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame(
 			'Authentication failed. (#11) OAuth token invalid, expired, or unrecognized.',
