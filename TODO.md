@@ -286,26 +286,36 @@ each item below.
       Route B stays fully intact for installs without the extension; Route C
       is used automatically when it's present. Full design:
       `docs/superpowers/specs/2026-08-25-oauth-route-c-design.md`.
-  - [ ] `/.well-known/oauth-protected-resource` (RFC 9728) — new REST route,
-        built dynamically from config, not a static file.
-  - [ ] `/.well-known/oauth-authorization-server` (RFC 8414) — same.
-  - [ ] `401` + `WWW-Authenticate: Bearer realm="mcp",
+  - [x] `/.well-known/oauth-protected-resource` (RFC 9728) — new REST route,
+        built dynamically from config, not a static file. Covered by
+        `tests/phpunit/integration/Rest/OAuthProtectedResourceHandlerTest.php`.
+  - [x] `/.well-known/oauth-authorization-server` (RFC 8414) — same.
+        Covered by
+        `tests/phpunit/integration/Rest/OAuthAuthorizationServerHandlerTest.php`.
+  - [x] `401` + `WWW-Authenticate: Bearer realm="mcp",
         resource_metadata="<url>"` when the session provider is OAuth's but
         the resolved Authority is anonymous (failed/invalid token) —
         genuinely anonymous requests with no OAuth attempt are unaffected.
+        Covered by
+        `McpPostHandlerTest::testOAuthLoadedWithAnonymousResultReturns401WithResourceMetadata`.
+        Not yet live-verified — see "Manual verification for 0.5.5" below.
   - [ ] Manually-registered OAuth consumer via
         `Special:OAuthConsumerRegistration/propose/oauth2` — confirmed this
         is still required: `Extension:OAuth`'s `/oauth2/client` REST route
         requires an already-authenticated wiki cookie session, so it isn't
-        usable as anonymous RFC 7591 dynamic client registration.
-  - [ ] `$wgMcpVerboseErrors` (default `false`) — appends a stable numbered
+        usable as anonymous RFC 7591 dynamic client registration. Stays
+        unchecked — this is a manual, live, one-time step, not something
+        code can perform.
+  - [x] `$wgMcpVerboseErrors` (default `false`) — appends a stable numbered
         reason + detail to every `McpPostHandler` rejection path (origin,
         rate limit, body size, parse/invalid-request, both 401 paths), not
         just auth. Route B reasons carry real distinguishing detail; the
         Route C/OAuth reason is necessarily one fixed message — MediaWiki
         core discards the specific per-case reason for REST requests
         (`SessionProvider::makeException()`, tracked as Phabricator
-        T252591). Full taxonomy: spec §6.
+        T252591). Full taxonomy: spec §6. Covered by
+        `RequestAuthenticatorTest`, `VerboseErrorReasonTest`, and
+        `McpPostHandlerTest`'s verbose-error test methods (Tasks 1, 3, 4).
 - [x] `update-page`, `create-page` tools — gated via a `WriteTool` marker
       interface (`includes/Tools/WriteTool.php`) that `ToolsCallMethod`
       checks against `Authority::isRegistered()`, rather than
