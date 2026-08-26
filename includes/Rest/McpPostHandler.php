@@ -14,6 +14,7 @@ use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
+use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
 use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\GetSiteInfoTool;
@@ -385,6 +386,7 @@ final class McpPostHandler extends Handler {
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
 		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new GetPagesTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
