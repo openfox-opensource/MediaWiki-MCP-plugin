@@ -154,6 +154,34 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 'Old content.', $page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText() );
 	}
 
+	public function testCustomSummaryGetsMcpSignatureAppended(): void {
+		$title = 'SummarySigUpdateTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Original.' );
+
+		$this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Changed.', 'summary' => 'My custom summary' ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame( 'My custom summary (via MCP)', $page->getRevisionRecord()->getComment()->text );
+	}
+
+	public function testDefaultSummaryIsUnchanged(): void {
+		$title = 'SummaryDefaultUpdateTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Original.' );
+
+		$this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Changed.' ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame( 'Updated via MCP', $page->getRevisionRecord()->getComment()->text );
+	}
+
 	public function testImplementsWriteTool(): void {
 		$this->assertInstanceOf( WriteTool::class, $this->newTool() );
 	}

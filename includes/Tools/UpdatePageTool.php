@@ -109,7 +109,9 @@ final class UpdatePageTool implements Tool, WriteTool {
 		}
 
 		$summary = $arguments['summary'] ?? null;
-		$summaryText = is_string( $summary ) && $summary !== '' ? $summary : 'Updated via MCP';
+		$summaryText = is_string( $summary ) && $summary !== ''
+			? $summary . ' (via MCP)'
+			: 'Updated via MCP';
 
 		$updater->setContent( SlotRecord::MAIN, new WikitextContent( $content ) );
 		$updater->saveRevision( CommentStoreComment::newUnsavedComment( $summaryText ), EDIT_UPDATE );

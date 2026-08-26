@@ -117,6 +117,30 @@ class CreatePageToolTest extends MediaWikiIntegrationTestCase {
 		$this->assertFalse( $exists );
 	}
 
+	public function testCustomSummaryGetsMcpSignatureAppended(): void {
+		$title = 'SummarySigCreateTest-' . __FUNCTION__;
+		$this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Hello.', 'summary' => 'My custom summary' ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame( 'My custom summary (via MCP)', $page->getRevisionRecord()->getComment()->text );
+	}
+
+	public function testDefaultSummaryIsUnchanged(): void {
+		$title = 'SummaryDefaultCreateTest-' . __FUNCTION__;
+		$this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'Hello.' ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame( 'Created via MCP', $page->getRevisionRecord()->getComment()->text );
+	}
+
 	public function testImplementsWriteTool(): void {
 		$this->assertInstanceOf( WriteTool::class, $this->newTool() );
 	}

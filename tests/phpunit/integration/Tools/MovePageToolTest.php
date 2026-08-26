@@ -112,4 +112,36 @@ class MovePageToolTest extends MediaWikiIntegrationTestCase {
 			->toArray();
 		$this->assertTrue( $result['isError'] );
 	}
+
+	public function testCustomReasonGetsMcpSignatureAppended(): void {
+		$from = 'SummarySigMoveFrom-' . __FUNCTION__;
+		$to = 'SummarySigMoveTo-' . __FUNCTION__;
+		$this->insertPage( $from, 'Content.' );
+
+		$this->newTool()->execute(
+			[ 'from' => $from, 'to' => $to, 'reason' => 'My custom reason' ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $to ) );
+		$comment = $page->getRevisionRecord()->getComment()->text;
+		$this->assertStringEndsWith( 'My custom reason (via MCP)', $comment );
+	}
+
+	public function testDefaultReasonIsUnchanged(): void {
+		$from = 'SummaryDefaultMoveFrom-' . __FUNCTION__;
+		$to = 'SummaryDefaultMoveTo-' . __FUNCTION__;
+		$this->insertPage( $from, 'Content.' );
+
+		$this->newTool()->execute(
+			[ 'from' => $from, 'to' => $to ],
+			$this->fullAuthority()
+		);
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $to ) );
+		$comment = $page->getRevisionRecord()->getComment()->text;
+		$this->assertStringEndsWith( 'Moved via MCP', $comment );
+	}
 }

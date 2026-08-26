@@ -82,7 +82,9 @@ final class MovePageTool implements Tool, WriteTool {
 		}
 
 		$reason = $arguments['reason'] ?? null;
-		$reasonText = is_string( $reason ) && $reason !== '' ? $reason : 'Moved via MCP';
+		$reasonText = is_string( $reason ) && $reason !== ''
+			? $reason . ' (via MCP)'
+			: 'Moved via MCP';
 
 		$noRedirect = $arguments['noRedirect'] ?? false;
 		if ( !is_bool( $noRedirect ) ) {
