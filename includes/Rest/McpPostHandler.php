@@ -21,12 +21,14 @@ use MediaWiki\Extension\Mcp\Tools\GetPageTool;
 use MediaWiki\Extension\Mcp\Tools\GetRecentChangesTool;
 use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
 use MediaWiki\Extension\Mcp\Tools\GetSiteInfoTool;
+use MediaWiki\Extension\Mcp\Tools\MovePageTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
 use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\Page\MovePageFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Rest\Handler;
@@ -59,6 +61,7 @@ final class McpPostHandler extends Handler {
 	private Config $config;
 	private NamespaceInfo $namespaceInfo;
 	private BacklinkCacheFactory $backlinkCacheFactory;
+	private MovePageFactory $movePageFactory;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -73,6 +76,7 @@ final class McpPostHandler extends Handler {
 		Config $config,
 		NamespaceInfo $namespaceInfo,
 		BacklinkCacheFactory $backlinkCacheFactory,
+		MovePageFactory $movePageFactory,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -86,6 +90,7 @@ final class McpPostHandler extends Handler {
 		$this->config = $config;
 		$this->namespaceInfo = $namespaceInfo;
 		$this->backlinkCacheFactory = $backlinkCacheFactory;
+		$this->movePageFactory = $movePageFactory;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -410,6 +415,7 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new GetLinksHereTool( $this->titleFactory, $this->backlinkCacheFactory )
 		);
+		$registry->register( new MovePageTool( $this->titleFactory, $this->movePageFactory ) );
 		return $registry;
 	}
 }

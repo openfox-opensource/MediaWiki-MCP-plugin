@@ -42,6 +42,7 @@
 				"MainConfig",
 				"NamespaceInfo",
 				"BacklinkCacheFactory",
+				"MovePageFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",
