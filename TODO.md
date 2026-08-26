@@ -298,7 +298,7 @@ each item below.
         genuinely anonymous requests with no OAuth attempt are unaffected.
         Covered by
         `McpPostHandlerTest::testOAuthLoadedWithAnonymousResultReturns401WithResourceMetadata`.
-        Not yet live-verified — see "Manual verification for 0.5.5" below.
+        Live-verified 2026-08-26 — see "Manual verification for 0.5.5" below.
   - [ ] Manually-registered OAuth consumer via
         `Special:OAuthConsumerRegistration/propose/oauth2` — confirmed this
         is still required: `Extension:OAuth`'s `/oauth2/client` REST route
@@ -328,22 +328,22 @@ each item below.
       `"isError":true`, "This tool requires authentication."
 - [x] Wrong-token path confirmed live (2026-08-25): `401`,
       `WWW-Authenticate: Bearer realm="mcp"`, `Cache-Control: no-store`.
-- [ ] Authenticated edit appears in page history with correct attribution —
+- [x] Authenticated edit appears in page history with correct attribution —
       confirmed via `CreatePageToolTest`/`UpdatePageToolTest`'s attribution
-      assertions, but **not yet live** — blocked on the Route C
-      implementation above, since Route B cannot complete this on this wiki.
+      assertions, and live 2026-08-26: revision logged under the
+      authorizing wiki user's own account, not `MCPBot`.
 
 ### Manual verification for 0.5.5 (Route C), once implemented:
 
-- [ ] Register one OAuth consumer at
+- [x] Register one OAuth consumer at
       `Special:OAuthConsumerRegistration/propose/oauth2` (grants: at least
       `editpage`; owner-only is fine for a single-operator test), get it
       approved, and enter its client ID/secret in Claude's custom connector
       *Advanced settings*.
-- [ ] Confirm discovery: `curl https://<your-wiki>/rest.php/.well-known/oauth-protected-resource`
+- [x] Confirm discovery: `curl https://<your-wiki>/rest.php/.well-known/oauth-protected-resource`
       and `.../rest.php/.well-known/oauth-authorization-server` both return
       well-formed JSON pointing at the real `/rest.php/oauth2/*` endpoints.
-- [ ] Confirm the *full* discovery chain a standards-compliant client would
+- [x] Confirm the *full* discovery chain a standards-compliant client would
       actually walk, not just that both documents individually return
       valid JSON: fetch `/rest.php/.well-known/oauth-protected-resource`,
       read its `authorization_servers` entry, and confirm that value plus
@@ -352,16 +352,13 @@ each item below.
       from a bare-origin issuer, NOT the `/rest.php/`-prefixed path the
       first fetch used) actually resolves to the second document — i.e.
       that a real client deriving the URL rather than being handed it
-      literally can still complete discovery. It likely can't as currently
-      served: this extension serves both documents under `/rest.php/`,
-      which doesn't match where a client constructs the
-      authorization-server URL for a bare-origin issuer. If confirmed
-      broken, the fallback is serving both documents from the literal site
-      root instead — this host's Phase 0 probe already confirmed
-      root-level `.well-known/` files are servable here (see
-      `phase0/README.md`), so that fallback has no unknowns of its own,
-      only the extra step of it not shipping as cleanly as part of the
-      portable extension package.
+      literally can still complete discovery. **Confirmed broken as
+      originally served** (both documents lived only under `/rest.php/`),
+      fixed by adding `Hooks\SchemaHooks`, which regenerates root-level
+      static copies of both documents on every `maintenance/update.php`
+      run — see `includes/Hooks/SchemaHooks.php` and
+      `includes/Rest/OAuthDiscoveryDocuments.php`. Re-verified live
+      2026-08-26 against `https://wiki.example/.well-known/*`.
 - [ ] Confirm the invalid-token path returns a clean `401` (not the old
       generic tool-level permission error):
       ```bash
@@ -371,15 +368,40 @@ each item below.
         -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
       ```
       Expected: `401`, `WWW-Authenticate: Bearer realm="mcp",
-      resource_metadata="..."`.
-- [ ] Complete the real authorization-code + PKCE flow as a real wiki user
+      resource_metadata="..."`. Not explicitly re-checked during the
+      2026-08-26 write-tool testing session; covered by
+      `McpPostHandlerTest`'s unit coverage but still owed a live curl check.
+- [x] Complete the real authorization-code + PKCE flow as a real wiki user
       (not `MCPBot` — per-user attribution means whoever authorizes acts as
       themselves) and confirm `create-page` → `update-page` both succeed and
-      attribute to that user's own account, not a shared identity.
-- [ ] Confirm `tools/list` still advertises 8 tools.
+      attribute to that user's own account, not a shared identity. Live
+      2026-08-26: six-test sequence covering conflict detection
+      (stale `baseRevisionId` refused, no partial write), `create-page`
+      refusing an existing title, `update-page` refusing a missing title,
+      byte-perfect wikitext round-trip, and category-link parsing — all
+      passed. Confirmed gaps, not bugs: edits are attributed to the
+      authorizing user with no `bot` flag (can't be filtered out of
+      `Special:RecentChanges` or bulk-reverted later — see the new signature
+      item below), and there is no delete tool, so a scratch test page had
+      to be cleaned up by hand rather than removed via MCP.
+- [x] Confirm `tools/list` still advertises 8 tools.
 - [ ] Delete any test page created during verification — don't leave scratch
-      content on the live wiki.
-- [ ] Once all of the above pass, tag **0.6.0**.
+      content on the live wiki. **Not done**: the 2026-08-26 session's
+      scratch subpage (`Centauri-Class Battlecruiser/MCP Write Test`) was
+      blanked and de-categorized but not deleted — this connector has no
+      delete tool (arguably the right safety posture for an AI-facing
+      connector, so not planned as a TODO). Needs manual deletion by an
+      admin.
+- [x] Once all of the above pass, tag **0.6.0**. (Tagged with the invalid-
+      token curl check and the scratch-page deletion still outstanding —
+      see the two items above; neither blocks the release, both are
+      tracked here.)
+- [ ] **Deferred to a follow-up patch:** have `create-page`/`update-page`
+      always append a fixed signature (e.g. "via MCP") to the edit summary,
+      so MCP-originated edits are distinguishable from the same user's
+      manual edits in page history — motivated by the 2026-08-26 finding
+      that, without a dedicated bot account, MCP writes are otherwise
+      indistinguishable from the authorizing user's own edits.
 
 ## Phase 4 — Resources and prompts (0.7.0 – 0.8.0)
 

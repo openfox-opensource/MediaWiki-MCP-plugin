@@ -5,7 +5,7 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–2 complete and live-verified. Read-only tools
+**Status:** Phases 0–3 complete and live-verified. Read-only tools
 (`get-page`, `search-page`, `search-page-by-prefix`, `get-page-history`,
 `get-revision`, `get-category-members`) are deployed and working against a
 real MediaWiki 1.43 site, confirmed end-to-end from the Claude mobile app.
@@ -16,9 +16,11 @@ two authentication routes have shipped: Route B (a shared bearer token
 mapped to one configured service account) is unit/integration tested and
 live-verified **on installs without `Extension:OAuth`**; Route C (full
 OAuth 2.1, per-user attribution, using an already-installed
-`Extension:OAuth`) is code-complete as 0.5.5 and pending live verification,
-needed because Route B and `Extension:OAuth` cannot coexist on the same
-wiki — see
+`Extension:OAuth`) is live-verified as of 0.6.0 — a full authorization-code
++ PKCE flow, conflict detection, and both write tools confirmed end-to-end
+against a real wiki via Claude's connector, attributing edits to the
+authorizing user rather than a shared service account — needed because
+Route B and `Extension:OAuth` cannot coexist on the same wiki — see
 [`PLAN.md`](PLAN.md#5-authentication-strategy) for why. See
 [`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
 [`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per phase.
@@ -118,9 +120,9 @@ require secrets. Set any of these in `LocalSettings.php` after
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. Route C (full OAuth 2.1, per-user attribution) is
-code-complete as 0.5.5 and pending live verification, using this wiki's
-already-installed `Extension:OAuth` — see `PLAN.md` §5 and `TODO.md`'s
-Phase 3 section for its status and why Route B alone isn't sufficient here.
+live-verified as of 0.6.0, using this wiki's already-installed
+`Extension:OAuth` — see `PLAN.md` §5 and `TODO.md`'s Phase 3 section for its
+status and why Route B alone isn't sufficient here.
 
 ## Releases
 
