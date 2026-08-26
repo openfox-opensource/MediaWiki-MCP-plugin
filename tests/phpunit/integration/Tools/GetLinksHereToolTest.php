@@ -71,4 +71,40 @@ class GetLinksHereToolTest extends MediaWikiIntegrationTestCase {
 			->toArray();
 		$this->assertTrue( $result['isError'] );
 	}
+
+	public function testUnreadableTargetIsSameMessageAsMissing(): void {
+		$target = 'UnreadableTargetTest-' . __FUNCTION__;
+		$this->insertPage( $target, 'Secret content.' );
+		$blindAuthority = new SimpleAuthority( new UserIdentityValue( 0, 'Blind' ), [] );
+
+		$result = $this->newTool()->execute( [ 'title' => $target ], $blindAuthority )->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( "Page not found: $target", $result['content'][0]['text'] );
+	}
+
+	public function testUnreadableLinkingPageIsExcluded(): void {
+		$target = 'ExclusionTarget-' . __FUNCTION__;
+		$visibleSource = 'VisibleSource-' . __FUNCTION__;
+		$hiddenSource = 'HiddenSource-' . __FUNCTION__;
+		$this->insertPage( $target, 'The target page.' );
+		$this->insertPage( $visibleSource, "See also [[$target]]." );
+		$this->insertPage( $hiddenSource, "Also links to [[$target]]." );
+		$this->runJobs();
+
+		$authority = $this->createMock( \MediaWiki\Permissions\Authority::class );
+		$authority->method( 'definitelyCan' )->willReturnCallback(
+			static function ( string $action, $page ) use ( $hiddenSource ) {
+				// Deny only the hidden source page; allow everything else (target + visible source).
+				return $page->getDBkey() !== str_replace( ' ', '_', $hiddenSource );
+			}
+		);
+
+		$result = $this->newTool()->execute( [ 'title' => $target ], $authority )->toArray();
+
+		$this->assertFalse( $result['isError'] );
+		$text = $result['content'][0]['text'];
+		$this->assertStringContainsString( $visibleSource, $text );
+		$this->assertStringNotContainsString( $hiddenSource, $text );
+	}
 }
