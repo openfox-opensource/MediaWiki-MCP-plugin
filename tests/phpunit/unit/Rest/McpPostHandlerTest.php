@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 
+require_once __DIR__ . '/OAuthSessionProviderFixture.php';
+
 /**
  * @covers \MediaWiki\Extension\Mcp\Rest\McpPostHandler
  */
@@ -29,7 +31,13 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		array $configOverrides = [],
 		?HashBagOStuff $cache = null,
 		?LoggerInterface $logger = null,
-		?RequestAuthenticator $requestAuthenticator = null
+		?RequestAuthenticator $requestAuthenticator = null,
+		// Defaults to false, not null: null would fall through to the real
+		// ExtensionRegistry::getInstance()->isLoaded('OAuth') check, which
+		// MediaWikiUnitTestCase deliberately disables for unit tests
+		// (ExtensionRegistry::disableForTest()) and throws. Tests that need
+		// Route C behaviour pass true explicitly.
+		bool $oauthExtensionLoaded = false
 	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
@@ -37,6 +45,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'McpRateLimitWindow' => 60,
 			'McpBearerToken' => '',
 			'McpServiceUsername' => '',
+			'McpVerboseErrors' => false,
 		] );
 
 		return new McpPostHandler(
@@ -48,7 +57,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
-			$logger
+			$logger,
+			$oauthExtensionLoaded
 		);
 	}
 
@@ -82,6 +92,26 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$session = $this->getSession( true );
 		$session->method( 'getRequest' )->willReturn( $fauxRequest );
+
+		return $session;
+	}
+
+	private function newOAuthSession( string $ip, bool $resolvesToRealUser ) {
+		$fauxRequest = new FauxRequest();
+		$fauxRequest->setIP( $ip );
+
+		// Built directly rather than via $this->getSession(true): PHPUnit
+		// resolves multiple same-method stubs on first-match-wins, not
+		// last-configured, so re-stubbing getProvider() after getSession()
+		// already stubbed it would silently keep returning getSession()'s
+		// generic SessionProviderInterface mock instead of the OAuth one.
+		$session = $this->createMock( \MediaWiki\Session\Session::class );
+		$session->method( 'getSessionId' )->willReturn( new \MediaWiki\Session\SessionId( 'test' ) );
+		$session->method( 'isPersistent' )->willReturn( true );
+		$session->method( 'getRequest' )->willReturn( $fauxRequest );
+		$session->method( 'getProvider' )->willReturn(
+			$this->createMock( \MediaWiki\Extension\OAuth\SessionProvider::class )
+		);
 
 		return $session;
 	}
@@ -216,6 +246,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpRateLimitWindow' => 60,
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
+				'McpVerboseErrors' => false,
 			] ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
@@ -224,7 +255,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
-			$logger
+			$logger,
+			false
 		);
 
 		$this->executeHandler(
@@ -263,6 +295,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpRateLimitWindow' => 60,
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
+				'McpVerboseErrors' => false,
 			] ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
@@ -271,7 +304,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
-			$logger
+			$logger,
+			false
 		);
 
 		// McpPostHandler::MAX_BODY_BYTES is 262144; one byte over trips the
@@ -488,5 +522,317 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 401, $response->getStatusCode() );
 		$this->assertSame( 'Bearer realm="mcp"', $response->getHeaderLine( 'WWW-Authenticate' ) );
 		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
+	}
+
+	public function testDisallowedOriginMessageStaysPlainWhenVerboseIsOff(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Origin' => 'https://not-allowed.example',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => false ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.1' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame( 'Origin not allowed', $body['message'] );
+	}
+
+	public function testDisallowedOriginMessageIncludesReasonWhenVerboseIsOn(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Origin' => 'https://not-allowed.example',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.2' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			"Origin not allowed (#1) Origin 'https://not-allowed.example' is not in the configured allowlist.",
+			$body['message']
+		);
+	}
+
+	public function testRateLimitedMessageIncludesReasonWhenVerboseIsOn(): void {
+		$cache = new HashBagOStuff();
+		$session = $this->newSessionFromIp( '10.0.3.3' );
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+		$handler = $this->newHandler( [ 'McpRateLimit' => 1, 'McpVerboseErrors' => true ], $cache );
+
+		$this->executeHandler( $handler, $this->newRequest(), [], [], [], [], $authority, $session );
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 1, 'McpVerboseErrors' => true ], $cache ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$authority,
+			$session
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			'Too many requests (#2) Rate limit exceeded: 1 requests per 60s for this IP.',
+			$body['message']
+		);
+	}
+
+	public function testOversizedRequestMessageIncludesReasonWhenVerboseIsOn(): void {
+		$oversizedRequest = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => str_repeat( 'a', 262145 ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$oversizedRequest,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.4' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			'Request body too large (#3) Request body was 262145 bytes; limit is 262144 bytes.',
+			$body['message']
+		);
+	}
+
+	public function testAuthenticationFailedMessageIsRouteAgnosticAndVerboseAddsReason(): void {
+		$config = new HashConfig( [
+			'McpAllowedOrigins' => [],
+			'McpRateLimit' => 0,
+			'McpRateLimitWindow' => 60,
+			'McpBearerToken' => 'secret-token',
+			'McpServiceUsername' => 'McpBot',
+			'McpVerboseErrors' => true,
+		] );
+		$authenticator = new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) );
+
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Authorization' => 'Bearer wrong-token',
+			],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler(
+				[
+					'McpBearerToken' => 'secret-token',
+					'McpServiceUsername' => 'McpBot',
+					'McpVerboseErrors' => true,
+				],
+				null,
+				null,
+				$authenticator
+			),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.5' )
+		);
+
+		$this->assertSame( 401, $response->getStatusCode() );
+		$this->assertSame( 'Bearer realm="mcp"', $response->getHeaderLine( 'WWW-Authenticate' ) );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			'Authentication failed. (#9) Bearer token did not match the configured secret.',
+			$body['message']
+		);
+	}
+
+	public function testParseErrorMessageStaysPlainWhenVerboseIsOff(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => 'not json',
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => false ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.6' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertStringStartsWith( 'Parse error: ', $body['error']['message'] );
+		$this->assertStringNotContainsString( '(#4)', $body['error']['message'] );
+	}
+
+	public function testParseErrorMessageIncludesReasonTagWhenVerboseIsOn(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => 'not json',
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.7' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertStringContainsString( ' (#4)', $body['error']['message'] );
+	}
+
+	public function testBatchRequestMessageIncludesReasonTagWhenVerboseIsOn(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => '[]',
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.3.8' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame( 'Batch requests are not supported (#5)', $body['error']['message'] );
+	}
+
+	public function testOAuthLoadedWithRealAuthorityIsUsedDirectly(): void {
+		$realUser = new SimpleAuthority( new UserIdentityValue( 5, 'RealOAuthUser' ), [ 'read' ] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$realUser,
+			$this->newOAuthSession( '10.0.4.1', true )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testOAuthLoadedWithAnonymousResultReturns401WithResourceMetadata(): void {
+		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
+
+		$response = $this->executeHandler(
+			$this->newHandler(
+				[
+					'McpRateLimit' => 0,
+					'McpVerboseErrors' => true,
+					'CanonicalServer' => 'https://wiki.example',
+					'ScriptPath' => '',
+					'RestPath' => '/rest.php',
+				],
+				null,
+				null,
+				null,
+				true
+			),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$anonymous,
+			$this->newOAuthSession( '10.0.4.2', false )
+		);
+
+		$this->assertSame( 401, $response->getStatusCode() );
+		$this->assertSame(
+			'Bearer realm="mcp", resource_metadata="https://wiki.example'
+				. '/rest.php/.well-known/oauth-protected-resource"',
+			$response->getHeaderLine( 'WWW-Authenticate' )
+		);
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			'Authentication failed. (#11) OAuth token invalid, expired, or unrecognized.',
+			$body['message']
+		);
+	}
+
+	public function testOAuthLoadedButNoOAuthSessionStaysAnonymousRouteA(): void {
+		// OAuth is loaded, but this particular request never went through
+		// OAuth's SessionProvider at all (e.g. no Authorization header) —
+		// must behave exactly like ordinary Route A, not 401.
+		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$anonymous,
+			$this->newSessionFromIp( '10.0.4.3' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testOAuthNotLoadedFallsBackToRouteB(): void {
+		// oauthExtensionLoaded explicitly false, and no bearer token
+		// configured — must behave exactly like today's Route A.
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, false ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.4.4' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
 	}
 }
