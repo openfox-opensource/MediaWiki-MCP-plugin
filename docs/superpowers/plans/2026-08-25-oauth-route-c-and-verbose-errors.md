@@ -1886,7 +1886,8 @@ would point clients at endpoints that don't exist:
 			$response = $this->httpErrorResponse(
 				401,
 				'Authentication failed.',
-				$outcome->getFailureReason()
+				$outcome->getFailureReason(),
+				$outcome->getFailureDetail()
 			);
 			$wwwAuthenticate = 'Bearer realm="mcp"';
 			if ( $this->oauthExtensionLoaded ) {

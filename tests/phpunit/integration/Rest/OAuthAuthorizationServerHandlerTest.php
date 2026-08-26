@@ -26,11 +26,11 @@ class OAuthAuthorizationServerHandlerTest extends MediaWikiIntegrationTestCase {
 		$body = json_decode( (string)$response->getBody(), true );
 
 		$server = $config->get( 'CanonicalServer' );
-		$scriptPath = $config->get( 'ScriptPath' );
+		$restPath = $config->get( 'RestPath' );
 
 		$this->assertSame( $server, $body['issuer'] );
-		$this->assertSame( "$server$scriptPath/rest.php/oauth2/authorize", $body['authorization_endpoint'] );
-		$this->assertSame( "$server$scriptPath/rest.php/oauth2/access_token", $body['token_endpoint'] );
+		$this->assertSame( $server . $restPath . '/oauth2/authorize', $body['authorization_endpoint'] );
+		$this->assertSame( $server . $restPath . '/oauth2/access_token', $body['token_endpoint'] );
 		$this->assertSame( [ 'S256' ], $body['code_challenge_methods_supported'] );
 		$this->assertSame( [ 'code' ], $body['response_types_supported'] );
 		$this->assertSame( [ 'authorization_code', 'refresh_token' ], $body['grant_types_supported'] );

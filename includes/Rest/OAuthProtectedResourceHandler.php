@@ -33,10 +33,10 @@ final class OAuthProtectedResourceHandler extends Handler {
 
 	public function execute() {
 		$server = $this->config->get( 'CanonicalServer' );
-		$scriptPath = $this->config->get( 'ScriptPath' );
+		$restPath = $this->config->get( 'RestPath' );
 
 		return $this->getResponseFactory()->createJson( [
-			'resource' => "$server$scriptPath/rest.php/mcp/v0",
+			'resource' => $server . $restPath . '/mcp/v0',
 			'authorization_servers' => [ $server ],
 		] );
 	}

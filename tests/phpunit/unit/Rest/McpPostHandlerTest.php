@@ -770,6 +770,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 					'McpVerboseErrors' => true,
 					'CanonicalServer' => 'https://wiki.example',
 					'ScriptPath' => '',
+					'RestPath' => '/rest.php',
 				],
 				null,
 				null,

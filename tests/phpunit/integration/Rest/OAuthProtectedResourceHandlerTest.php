@@ -26,9 +26,9 @@ class OAuthProtectedResourceHandlerTest extends MediaWikiIntegrationTestCase {
 		$body = json_decode( (string)$response->getBody(), true );
 
 		$server = $config->get( 'CanonicalServer' );
-		$scriptPath = $config->get( 'ScriptPath' );
+		$restPath = $config->get( 'RestPath' );
 
-		$this->assertSame( "$server$scriptPath/rest.php/mcp/v0", $body['resource'] );
+		$this->assertSame( $server . $restPath . '/mcp/v0', $body['resource'] );
 		$this->assertSame( [ $server ], $body['authorization_servers'] );
 	}
 }

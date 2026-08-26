@@ -28,12 +28,12 @@ final class OAuthAuthorizationServerHandler extends Handler {
 
 	public function execute() {
 		$server = $this->config->get( 'CanonicalServer' );
-		$scriptPath = $this->config->get( 'ScriptPath' );
+		$restPath = $this->config->get( 'RestPath' );
 
 		return $this->getResponseFactory()->createJson( [
 			'issuer' => $server,
-			'authorization_endpoint' => "$server$scriptPath/rest.php/oauth2/authorize",
-			'token_endpoint' => "$server$scriptPath/rest.php/oauth2/access_token",
+			'authorization_endpoint' => $server . $restPath . '/oauth2/authorize',
+			'token_endpoint' => $server . $restPath . '/oauth2/access_token',
 			'code_challenge_methods_supported' => [ 'S256' ],
 			'response_types_supported' => [ 'code' ],
 			'grant_types_supported' => [ 'authorization_code', 'refresh_token' ],

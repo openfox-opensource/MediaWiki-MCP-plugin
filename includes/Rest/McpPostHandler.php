@@ -206,9 +206,9 @@ final class McpPostHandler extends Handler {
 			$wwwAuthenticate = 'Bearer realm="mcp"';
 			if ( $this->oauthExtensionLoaded ) {
 				$server = $this->config->get( 'CanonicalServer' );
-				$scriptPath = $this->config->get( 'ScriptPath' );
+				$restPath = $this->config->get( 'RestPath' );
 				$wwwAuthenticate .= ', resource_metadata="'
-					. "$server$scriptPath/rest.php/.well-known/oauth-protected-resource"
+					. $server . $restPath . '/.well-known/oauth-protected-resource'
 					. '"';
 			}
 			$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
