@@ -20,6 +20,7 @@ use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
+use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Registration\ExtensionRegistry;
@@ -388,6 +389,7 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
 		);
+		$registry->register( new WhoamiTool() );
 		return $registry;
 	}
 }
