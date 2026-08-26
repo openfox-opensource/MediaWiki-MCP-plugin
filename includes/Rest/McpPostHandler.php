@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
+use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
@@ -21,6 +22,7 @@ use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Page\WikiPageFactory;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
@@ -53,6 +55,7 @@ final class McpPostHandler extends Handler {
 	private WikiPageFactory $wikiPageFactory;
 	private RequestAuthenticator $requestAuthenticator;
 	private LoggerInterface $logger;
+	private bool $oauthExtensionLoaded;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
@@ -63,7 +66,8 @@ final class McpPostHandler extends Handler {
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
 		RequestAuthenticator $requestAuthenticator,
-		?LoggerInterface $logger = null
+		?LoggerInterface $logger = null,
+		?bool $oauthExtensionLoaded = null
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
@@ -74,6 +78,8 @@ final class McpPostHandler extends Handler {
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->requestAuthenticator = $requestAuthenticator;
 		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
+		$this->oauthExtensionLoaded = $oauthExtensionLoaded
+			?? ExtensionRegistry::getInstance()->isLoaded( 'OAuth' );
 	}
 
 	public function needsReadAccess(): bool {
@@ -186,7 +192,9 @@ final class McpPostHandler extends Handler {
 		}
 
 		$bearerHeader = $this->getRequest()->getHeaderLine( 'Authorization' ) ?: null;
-		$outcome = $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
+		$outcome = $this->oauthExtensionLoaded
+			? $this->resolveOAuthAuthority()
+			: $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
 		if ( $outcome->getAuthority() === null ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			$response = $this->httpErrorResponse(
@@ -313,6 +321,35 @@ final class McpPostHandler extends Handler {
 		}
 
 		return $decoded;
+	}
+
+	/**
+	 * Route C: on a wiki with Extension:OAuth loaded, that extension's own
+	 * SessionProvider already resolves $this->getAuthority() to the correct
+	 * per-user identity before this code runs (or leaves it anonymous, if
+	 * no OAuth attempt was made at all — ordinary Route A applies then).
+	 * The one case needing explicit handling: OAuth's SessionProvider
+	 * engaged (it matches on the mere presence of an Authorization header,
+	 * per the spec's root-cause section) but failed to validate the token,
+	 * leaving the ambient Authority anonymous — that must 401, not silently
+	 * degrade to an anonymous read-only session, matching Route B's
+	 * existing behaviour for a bad token.
+	 */
+	private function resolveOAuthAuthority(): AuthenticationOutcome {
+		$authority = $this->getAuthority();
+		$provider = $this->getSession()->getProvider();
+
+		$isOAuthSession = class_exists( '\MediaWiki\Extension\OAuth\SessionProvider' )
+			&& $provider instanceof \MediaWiki\Extension\OAuth\SessionProvider;
+
+		if ( $isOAuthSession && !$authority->isRegistered() ) {
+			return AuthenticationOutcome::failure(
+				VerboseErrorReason::ROUTE_C_OAUTH_TOKEN_INVALID,
+				'OAuth token invalid, expired, or unrecognized.'
+			);
+		}
+
+		return AuthenticationOutcome::success( $authority );
 	}
 
 	private function isAllowedOrigin( string $origin ): bool {

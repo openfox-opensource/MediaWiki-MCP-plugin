@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 
+require_once __DIR__ . '/OAuthSessionProviderFixture.php';
+
 /**
  * @covers \MediaWiki\Extension\Mcp\Rest\McpPostHandler
  */
@@ -29,7 +31,13 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		array $configOverrides = [],
 		?HashBagOStuff $cache = null,
 		?LoggerInterface $logger = null,
-		?RequestAuthenticator $requestAuthenticator = null
+		?RequestAuthenticator $requestAuthenticator = null,
+		// Defaults to false, not null: null would fall through to the real
+		// ExtensionRegistry::getInstance()->isLoaded('OAuth') check, which
+		// MediaWikiUnitTestCase deliberately disables for unit tests
+		// (ExtensionRegistry::disableForTest()) and throws. Tests that need
+		// Route C behaviour pass true explicitly.
+		bool $oauthExtensionLoaded = false
 	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
@@ -49,7 +57,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
-			$logger
+			$logger,
+			$oauthExtensionLoaded
 		);
 	}
 
@@ -83,6 +92,26 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$session = $this->getSession( true );
 		$session->method( 'getRequest' )->willReturn( $fauxRequest );
+
+		return $session;
+	}
+
+	private function newOAuthSession( string $ip, bool $resolvesToRealUser ) {
+		$fauxRequest = new FauxRequest();
+		$fauxRequest->setIP( $ip );
+
+		// Built directly rather than via $this->getSession(true): PHPUnit
+		// resolves multiple same-method stubs on first-match-wins, not
+		// last-configured, so re-stubbing getProvider() after getSession()
+		// already stubbed it would silently keep returning getSession()'s
+		// generic SessionProviderInterface mock instead of the OAuth one.
+		$session = $this->createMock( \MediaWiki\Session\Session::class );
+		$session->method( 'getSessionId' )->willReturn( new \MediaWiki\Session\SessionId( 'test' ) );
+		$session->method( 'isPersistent' )->willReturn( true );
+		$session->method( 'getRequest' )->willReturn( $fauxRequest );
+		$session->method( 'getProvider' )->willReturn(
+			$this->createMock( \MediaWiki\Extension\OAuth\SessionProvider::class )
+		);
 
 		return $session;
 	}
@@ -226,7 +255,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
-			$logger
+			$logger,
+			false
 		);
 
 		$this->executeHandler(
@@ -274,7 +304,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
-			$logger
+			$logger,
+			false
 		);
 
 		// McpPostHandler::MAX_BODY_BYTES is 262144; one byte over trips the
@@ -710,5 +741,82 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame( 'Batch requests are not supported (#5)', $body['error']['message'] );
+	}
+
+	public function testOAuthLoadedWithRealAuthorityIsUsedDirectly(): void {
+		$realUser = new SimpleAuthority( new UserIdentityValue( 5, 'RealOAuthUser' ), [ 'read' ] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$realUser,
+			$this->newOAuthSession( '10.0.4.1', true )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testOAuthLoadedWithAnonymousResultReturns401(): void {
+		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ], null, null, null, true ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$anonymous,
+			$this->newOAuthSession( '10.0.4.2', false )
+		);
+
+		$this->assertSame( 401, $response->getStatusCode() );
+		$this->assertSame( 'Bearer realm="mcp"', $response->getHeaderLine( 'WWW-Authenticate' ) );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame(
+			'Authentication failed. (#11) OAuth token invalid, expired, or unrecognized.',
+			$body['message']
+		);
+	}
+
+	public function testOAuthLoadedButNoOAuthSessionStaysAnonymousRouteA(): void {
+		// OAuth is loaded, but this particular request never went through
+		// OAuth's SessionProvider at all (e.g. no Authorization header) —
+		// must behave exactly like ordinary Route A, not 401.
+		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			$anonymous,
+			$this->newSessionFromIp( '10.0.4.3' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testOAuthNotLoadedFallsBackToRouteB(): void {
+		// oauthExtensionLoaded explicitly false, and no bearer token
+		// configured — must behave exactly like today's Route A.
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, false ),
+			$this->newRequest(),
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.4.4' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
 	}
 }
