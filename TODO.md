@@ -403,23 +403,55 @@ each item below.
       that, without a dedicated bot account, MCP writes are otherwise
       indistinguishable from the authorizing user's own edits.
 
-## Phase 4 — Resources and prompts (0.7.0 – 0.8.0)
+## Phase 4 — Tool parity with ProfessionalWiki's MCP server (0.7.0 – 0.8.0)
 
-- [ ] **0.7.0 — `resources/*`:** expose wiki pages as MCP resources
+Decided 2026-08-26: aim for parity with
+[ProfessionalWiki/mediawiki-mcp-server](https://github.com/ProfessionalWiki/mediawiki-mcp-server)'s
+core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
+(not-applicable / extension-dependent-advanced / core-gap).
+
+- [ ] **0.7.0 — read tools:**
+  - [ ] `get-site-info` — MediaWiki version, namespaces, installed
+        extensions.
+  - [ ] `get-pages` — batch form of `get-page`.
+  - [ ] `get-recent-changes` — recent changes feed.
+  - [ ] `get-links-here` — backlinks to a page.
+  - [ ] `compare-pages` — diff two revisions.
+  - [ ] `parse-wikitext` — parse wikitext to HTML without saving.
+  - [ ] `whoami` — confirms which wiki user a Route C OAuth token resolved
+        to; directly motivated by the 2026-08-26 attribution finding above.
+- [ ] **0.7.0 — one write tool:** `move-page`, gated the same way as
+      `create-page`/`update-page` (`WriteTool` marker interface,
+      `Authority::isRegistered()`).
+- [ ] **Explicitly deferred past 0.8.0** (not part of this phase's exit
+      criteria): file tools (`get-file`, `get-file-data`, `upload-file`,
+      `upload-file-from-url`, `update-file`, `update-file-from-url`) and
+      `delete-page`/`undelete-page` — deletion stays out of scope per the
+      `PLAN.md` §6 decision; revisit only as its own explicit call.
+  - [ ] Extension-dependent tools from that server's `tools/extensions/`
+        (Wikibase, SemanticMediaWiki, Cargo, etc.) — the "advanced" tools,
+        deferred indefinitely until a concrete wiki needs one.
+- [ ] Once 0.7.0's tools are code-complete, unit/integration tested, and
+      phpcs clean, tag **0.7.0** (beta, per the odd/even convention).
+- [ ] Live-verify each new tool against the real wiki, then tag **0.8.0**.
+
+## Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
+
+- [ ] **0.9.0 — `resources/*`:** expose wiki pages as MCP resources
       (read-only, distinct from the `get-page` tool — lets a client
       browse/subscribe rather than call a tool per page).
-- [ ] **0.8.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki
+- [ ] **0.10.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki
       itself, so wiki editors (not just extension developers) can author
       reusable prompt templates as ordinary wiki pages; the extension
       surfaces them via MCP's `prompts/list`/`prompts/get`. Exact
       page-to-template mapping and templating syntax TBD when this phase is
-      scoped in detail (each of 0.7.0/0.8.0 gets its own
+      scoped in detail (each of 0.9.0/0.10.0 gets its own
       code-complete-then-live-verified pair under the existing odd/even
-      convention, scoped once Phase 3 (0.6.0) is done).
+      convention, scoped once Phase 4 (0.8.0) is done).
 - [ ] Retire the Podman container (the pre-extension way of connecting
       Claude Code to this wiki) once the above make it fully redundant.
 
-## Phase 5 — Gallery release (1.0.0)
+## Phase 6 — Gallery release (1.0.0)
 
 - [ ] Prepare and publish the extension to the MediaWiki extension gallery
       as **1.0.0** — the first release meant for operators other than this

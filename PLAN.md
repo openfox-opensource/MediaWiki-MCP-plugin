@@ -233,7 +233,16 @@ existing prompts survive the migration.
 
 **v2 (write, gated behind Route B or C):** `update-page`, `create-page`.
 Both set `needsWriteAccess()` and go through `Authority` permission checks and
-`$wgRateLimits`. Deletion and moves are deliberately out of scope.
+`$wgRateLimits`. Deletion is deliberately out of scope — see Phase 3's
+"Manual verification" notes in `TODO.md` for the live-testing finding that
+confirmed this as the right posture for an AI-facing connector, not just an
+omission. `move-page` is planned for Phase 4 (tool parity).
+
+**v3 (tool parity with [ProfessionalWiki/mediawiki-mcp-server](https://github.com/ProfessionalWiki/mediawiki-mcp-server),
+Phase 4):** that server is the de facto reference MCP implementation for
+MediaWiki, and parity with its core (non-extension-dependent) tool set is a
+deliberate goal — see Phase 4 below for the read/write split and what's
+excluded as not applicable to this extension's architecture.
 
 Treat all page content returned to Claude as untrusted input — it is an obvious
 prompt-injection vector, and your own wiki is the thing writing it.
@@ -328,12 +337,50 @@ OAuth-authenticated user edits as themselves and appears in the wiki's
 history with correct attribution; a request bearing an invalid OAuth2 token
 gets a clean `401` rather than a confusing tool-level permission error.
 
-### Phase 4 — Resources and prompts (0.7.0 – 0.8.0)
+### Phase 4 — Tool parity with ProfessionalWiki's MCP server (0.7.0 – 0.8.0)
 
-- **0.7.0 — `resources/*`:** expose wiki pages as MCP resources (read-only,
+`ProfessionalWiki/mediawiki-mcp-server` is the de facto reference MCP
+implementation for MediaWiki, and closing the gap with its core tool set is
+a deliberate goal, decided 2026-08-26. Its tool set splits three ways:
+
+- **Not applicable to this extension's architecture:** `add-wiki`,
+  `remove-wiki`, `list-wikis`, `oauth-status`, `oauth-logout`. That server is
+  a multi-wiki *client* that authenticates outward to wikis it connects to;
+  this extension is the opposite — an in-process extension that *is* the
+  wiki and *is* the OAuth resource server (Route C). No analog needed.
+- **Extension-dependent ("advanced"), explicitly deferred past this phase:**
+  everything under its `tools/extensions/` directory — Wikibase,
+  SemanticMediaWiki, Cargo, and similar tools that only make sense when that
+  specific optional MediaWiki extension is installed. Revisit once this
+  phase's core parity work is done and there's a concrete wiki that needs
+  one of these.
+- **Core gap this phase closes:**
+  - **0.7.0 — read tools:** `get-site-info`, `get-pages` (batch form of
+    `get-page`), `get-recent-changes`, `get-links-here`, `compare-pages`,
+    `parse-wikitext`, `whoami` (confirms which wiki user a Route C OAuth
+    token resolved to — directly useful after the attribution findings in
+    Phase 3's live testing). All read-only, same shape and permission model
+    as the existing six read tools.
+  - **0.7.0 — one write tool:** `move-page`, gated the same way as
+    `create-page`/`update-page` (`WriteTool` marker interface,
+    `Authority::isRegistered()`).
+  - **Explicitly deferred past 0.8.0, scoped later:** file tools
+    (`get-file`, `get-file-data`, `upload-file`, `upload-file-from-url`,
+    `update-file`, `update-file-from-url` — binary handling over MCP is a
+    materially bigger scope than the rest of this phase) and
+    `delete-page`/`undelete-page` (deletion stays out of scope per the v2
+    tool-surface decision above; revisit only as its own explicit decision,
+    not as a byproduct of this phase).
+
+**Versioning:** 0.7.0 code-complete (odd, beta) → live-verify against the
+real wiki → 0.8.0 (even), per the existing convention.
+
+### Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
+
+- **0.9.0 — `resources/*`:** expose wiki pages as MCP resources (read-only,
   distinct from the `get-page` tool — lets a client browse/subscribe rather
   than call a tool per page).
-- **0.8.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki itself,
+- **0.10.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki itself,
   so wiki editors (not just extension developers) can author reusable prompt
   templates as ordinary wiki pages; the extension surfaces them via MCP's
   `prompts/list`/`prompts/get`. Exact page-to-template mapping and templating
@@ -342,10 +389,12 @@ gets a clean `401` rather than a confusing tool-level permission error.
   Code to this wiki) once the above make it fully redundant.
 
 Each of these is its own code-complete-then-live-verified pair under the
-existing odd/even convention (e.g. 0.7.0 code-complete → verify → next even
-tag), scoped in detail when Phase 3 (0.6.0) is done.
+existing odd/even convention (e.g. 0.9.0 code-complete → verify → next even
+tag), scoped in detail when Phase 4 (0.8.0) is done. Version numbers here are
+provisional — they shift if Phase 4 ends up split across more than one
+odd/even pair.
 
-### Phase 5 — Gallery release (1.0.0)
+### Phase 6 — Gallery release (1.0.0)
 
 Prepare and publish the extension to the MediaWiki extension gallery
 (`https://www.mediawiki.org/wiki/Special:ExtensionDistributor` / the
