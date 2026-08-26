@@ -124,15 +124,20 @@ Phase 3 section for its status and why Route B alone isn't sufficient here.
 
 ## Releases
 
-Tags follow an odd/even cadence: even minor versions (`0.4.x`, `0.6.x`, ...)
-mark a phase's live-tested, released state; odd minor versions (`0.3.x`,
-`0.5.x`, ...) mark a phase's code-complete-but-not-yet-live-verified state
-and are not tagged. Within an odd (not-yet-verified) minor, a patch bump
-(e.g. `0.5.0` → `0.5.5`) can mark a substantive addition to that same
-not-yet-verified phase, not just a hotfix — `0.5.5` is Route C's OAuth
-support, added after `0.5.0`'s Route B turned out incompatible with this
-particular wiki. On an even (already-verified) minor, patch releases are
-reserved for hotfixes only. Pushing a tag triggers
+Tags follow an odd/even cadence, and **both are tagged and released** —
+tagging is what triggers the zip build this project's own deployment relies
+on, not a reward reserved for verified code. Even minor versions (`0.4.x`,
+`0.6.x`, ...) mark a phase's live-tested, verified state; odd minor versions
+(`0.3.x`, `0.5.x`, ...) mark a phase's code-complete-but-not-yet-live-verified
+state and are tagged/released as **beta** — usable, but not yet confirmed
+against a real deployment; treat an odd-minor release accordingly if you're
+consuming this extension rather than developing it. Within an odd
+(not-yet-verified) minor, a patch bump (e.g. `0.5.0` → `0.5.5`) can mark a
+substantive addition to that same not-yet-verified phase, not just a
+hotfix — `0.5.5` is Route C's OAuth support, added after `0.5.0`'s Route B
+turned out incompatible with this particular wiki. On an even
+(already-verified) minor, patch releases are reserved for hotfixes only.
+Pushing a tag triggers
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which zips
 the extension and publishes it as a GitHub Release.
 
