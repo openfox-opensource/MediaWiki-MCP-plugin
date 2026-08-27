@@ -12,6 +12,7 @@ use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
@@ -416,6 +417,9 @@ final class McpPostHandler extends Handler {
 			new GetLinksHereTool( $this->titleFactory, $this->backlinkCacheFactory )
 		);
 		$registry->register( new MovePageTool( $this->titleFactory, $this->movePageFactory ) );
+		$registry->register(
+			new ComparePagesTool( $this->revisionLookup, $this->titleFactory )
+		);
 		return $registry;
 	}
 }
