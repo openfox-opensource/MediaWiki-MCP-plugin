@@ -53,6 +53,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \SearchEngineFactory::class ),
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			$config,
+			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
+			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
+			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
+			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -248,6 +252,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
 			] ),
+			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
+			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
+			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
+			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -297,6 +305,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
 			] ),
+			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
+			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
+			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
+			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -834,5 +846,28 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		);
 
 		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testToolsListReturnsExactlySixteenTools(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'tools/list', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.5.1' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertCount( 16, $body['result']['tools'] );
 	}
 }

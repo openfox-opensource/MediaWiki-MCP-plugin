@@ -5,29 +5,41 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
+use MediaWiki\Cache\BacklinkCacheFactory;
 use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
+use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageTool;
+use MediaWiki\Extension\Mcp\Tools\GetRecentChangesTool;
 use MediaWiki\Extension\Mcp\Tools\GetRevisionTool;
+use MediaWiki\Extension\Mcp\Tools\GetSiteInfoTool;
+use MediaWiki\Extension\Mcp\Tools\MovePageTool;
+use MediaWiki\Extension\Mcp\Tools\ParseWikitextTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
+use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\Page\MovePageFactory;
 use MediaWiki\Page\WikiPageFactory;
+use MediaWiki\Parser\ParserFactory;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
 use Psr\Log\LoggerInterface;
 use SearchEngineFactory;
@@ -50,6 +62,10 @@ final class McpPostHandler extends Handler {
 	private SearchEngineFactory $searchEngineFactory;
 	private TitleFactory $titleFactory;
 	private Config $config;
+	private NamespaceInfo $namespaceInfo;
+	private BacklinkCacheFactory $backlinkCacheFactory;
+	private MovePageFactory $movePageFactory;
+	private ParserFactory $parserFactory;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -62,6 +78,10 @@ final class McpPostHandler extends Handler {
 		SearchEngineFactory $searchEngineFactory,
 		TitleFactory $titleFactory,
 		Config $config,
+		NamespaceInfo $namespaceInfo,
+		BacklinkCacheFactory $backlinkCacheFactory,
+		MovePageFactory $movePageFactory,
+		ParserFactory $parserFactory,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -73,6 +93,10 @@ final class McpPostHandler extends Handler {
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleFactory = $titleFactory;
 		$this->config = $config;
+		$this->namespaceInfo = $namespaceInfo;
+		$this->backlinkCacheFactory = $backlinkCacheFactory;
+		$this->movePageFactory = $movePageFactory;
+		$this->parserFactory = $parserFactory;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -379,6 +403,7 @@ final class McpPostHandler extends Handler {
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
 		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new GetPagesTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
@@ -388,6 +413,19 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
 		);
+		$registry->register( new WhoamiTool() );
+		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
+		$registry->register(
+			new GetRecentChangesTool( $this->connectionProvider, $this->titleFactory )
+		);
+		$registry->register(
+			new GetLinksHereTool( $this->titleFactory, $this->backlinkCacheFactory )
+		);
+		$registry->register( new MovePageTool( $this->titleFactory, $this->movePageFactory ) );
+		$registry->register(
+			new ComparePagesTool( $this->revisionLookup, $this->titleFactory )
+		);
+		$registry->register( new ParseWikitextTool( $this->parserFactory, $this->titleFactory ) );
 		return $registry;
 	}
 }

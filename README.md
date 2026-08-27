@@ -5,15 +5,16 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–3 complete and live-verified. Read-only tools
-(`get-page`, `search-page`, `search-page-by-prefix`, `get-page-history`,
-`get-revision`, `get-category-members`) are deployed and working against a
-real MediaWiki 1.43 site, confirmed end-to-end from the Claude mobile app.
-Hardening (rate limiting, response caps and pagination, structured logging,
-Origin allowlist, `Cache-Control: no-store`) has shipped and is unit/
-integration tested. Phase 3's write tools (`create-page`/`update-page`) and
-two authentication routes have shipped: Route B (a shared bearer token
-mapped to one configured service account) is unit/integration tested and
+**Status:** Phases 0–3 complete and live-verified; Phase 4 is code-complete
+as of 0.7.0. Read-only tools (`get-page`, `search-page`,
+`search-page-by-prefix`, `get-page-history`, `get-revision`,
+`get-category-members`) are deployed and working against a real MediaWiki
+1.43 site, confirmed end-to-end from the Claude mobile app. Hardening (rate
+limiting, response caps and pagination, structured logging, Origin
+allowlist, `Cache-Control: no-store`) has shipped and is unit/integration
+tested. Phase 3's write tools (`create-page`/`update-page`) and two
+authentication routes have shipped: Route B (a shared bearer token mapped
+to one configured service account) is unit/integration tested and
 live-verified **on installs without `Extension:OAuth`**; Route C (full
 OAuth 2.1, per-user attribution, using an already-installed
 `Extension:OAuth`) is live-verified as of 0.6.0 — a full authorization-code
@@ -21,9 +22,14 @@ OAuth 2.1, per-user attribution, using an already-installed
 against a real wiki via Claude's connector, attributing edits to the
 authorizing user rather than a shared service account — needed because
 Route B and `Extension:OAuth` cannot coexist on the same wiki — see
-[`PLAN.md`](PLAN.md#5-authentication-strategy) for why. See
-[`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
-[`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per phase.
+[`PLAN.md`](PLAN.md#5-authentication-strategy) for why. Phase 4 brings the
+tool count from 8 to 16, adding `get-site-info`, `get-pages`,
+`get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
+`whoami`, and the write tool `move-page` — unit/integration tested and
+phpcs clean, not yet live-verified (see `TODO.md`'s 0.7.0 → 0.8.0 manual
+verification checklist). See [`PLAN.md`](PLAN.md) for the full design and
+phased delivery plan, and [`TODO.md`](TODO.md) for the detailed,
+checked-off exit criteria per phase.
 
 ## Requirements
 
@@ -114,7 +120,7 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpAllowedOrigins` | `[]` | Origins allowed to send a *present* `Origin` header to the MCP endpoint. Requests with no `Origin` header (the normal server-to-server case) are always allowed; a present `Origin` not in this list is rejected with `403`. |
 | `$wgMcpRateLimit` | `60` | Maximum MCP requests allowed per `$wgMcpRateLimitWindow` seconds, per client IP. Set to `0` to disable rate limiting. |
 | `$wgMcpRateLimitWindow` | `60` | Time window, in seconds, over which `$wgMcpRateLimit` is enforced. |
-| `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. When `Extension:OAuth` is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the `Authorization: Bearer` header — see the Route B/Route C explanation in `PLAN.md` §5. |
+| `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`, `move-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. When `Extension:OAuth` is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the `Authorization: Bearer` header — see the Route B/Route C explanation in `PLAN.md` §5. |
 | `$wgMcpServiceUsername` | `""` | Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for `$wgMcpBearerToken` to have any effect. |
 | `$wgMcpVerboseErrors` | `false` | When `true`, every rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its error message — see `PLAN.md` §5 and the Route C design spec for the full taxonomy. **Off by default and meant to stay off in production** — these are error responses on a public endpoint, and verbose detail can reveal infrastructure information (rate-limit thresholds, exact configuration problems) to any caller, including anonymous or malicious ones. Enable only for controlled debugging. |
 

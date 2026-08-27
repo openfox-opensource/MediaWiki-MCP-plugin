@@ -1,6 +1,6 @@
 {
 	"name": "Mcp",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"author": [
 		"EvoGamer"
 	],
@@ -40,6 +40,10 @@
 				"SearchEngineFactory",
 				"TitleFactory",
 				"MainConfig",
+				"NamespaceInfo",
+				"BacklinkCacheFactory",
+				"MovePageFactory",
+				"ParserFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",

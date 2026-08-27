@@ -77,7 +77,9 @@ final class CreatePageTool implements Tool, WriteTool {
 		}
 
 		$summary = $arguments['summary'] ?? null;
-		$summaryText = is_string( $summary ) && $summary !== '' ? $summary : 'Created via MCP';
+		$summaryText = is_string( $summary ) && $summary !== ''
+			? $summary . ' (via MCP)'
+			: 'Created via MCP';
 
 		$updater = $this->wikiPageFactory->newFromTitle( $title )->newPageUpdater( $authority );
 		$updater->setContent( SlotRecord::MAIN, new WikitextContent( $content ) );

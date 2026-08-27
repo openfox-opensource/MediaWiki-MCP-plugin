@@ -396,12 +396,13 @@ each item below.
       token curl check and the scratch-page deletion still outstanding —
       see the two items above; neither blocks the release, both are
       tracked here.)
-- [ ] **Deferred to a follow-up patch:** have `create-page`/`update-page`
+- [x] **Deferred to a follow-up patch:** have `create-page`/`update-page`
       always append a fixed signature (e.g. "via MCP") to the edit summary,
       so MCP-originated edits are distinguishable from the same user's
       manual edits in page history — motivated by the 2026-08-26 finding
       that, without a dedicated bot account, MCP writes are otherwise
-      indistinguishable from the authorizing user's own edits.
+      indistinguishable from the authorizing user's own edits. — done in
+      Phase 4, see the edit-summary signature item below.
 
 ## Phase 4 — Tool parity with ProfessionalWiki's MCP server (0.7.0 – 0.8.0)
 
@@ -410,19 +411,33 @@ Decided 2026-08-26: aim for parity with
 core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
 (not-applicable / extension-dependent-advanced / core-gap).
 
-- [ ] **0.7.0 — read tools:**
-  - [ ] `get-site-info` — MediaWiki version, namespaces, installed
-        extensions.
-  - [ ] `get-pages` — batch form of `get-page`.
-  - [ ] `get-recent-changes` — recent changes feed.
-  - [ ] `get-links-here` — backlinks to a page.
-  - [ ] `compare-pages` — diff two revisions.
-  - [ ] `parse-wikitext` — parse wikitext to HTML without saving.
-  - [ ] `whoami` — confirms which wiki user a Route C OAuth token resolved
+- [x] **0.7.0 — read tools:**
+  - [x] `get-site-info` — MediaWiki version, namespaces, installed
+        extensions. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 2.
+  - [x] `get-pages` — batch form of `get-page`. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 3.
+  - [x] `get-recent-changes` — recent changes feed. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 4.
+  - [x] `get-links-here` — backlinks to a page. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 5.
+  - [x] `compare-pages` — diff two revisions. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 8.
+  - [x] `parse-wikitext` — parse wikitext to HTML without saving. See
+        `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 9.
+  - [x] `whoami` — confirms which wiki user a Route C OAuth token resolved
         to; directly motivated by the 2026-08-26 attribution finding above.
-- [ ] **0.7.0 — one write tool:** `move-page`, gated the same way as
+        See `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 1.
+- [x] **0.7.0 — one write tool:** `move-page`, gated the same way as
       `create-page`/`update-page` (`WriteTool` marker interface,
-      `Authority::isRegistered()`).
+      `Authority::isRegistered()`). See
+      `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 6.
+- [x] MCP edit-summary signature: a caller-supplied `summary`/`reason` on
+      `create-page`, `update-page`, and `move-page` now has " (via MCP)"
+      appended; the unchanged defaults ("Created via MCP" etc.) already
+      carried the signature. Closes the item deferred at the end of
+      Phase 3. See
+      `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 7.
 - [ ] **Explicitly deferred past 0.8.0** (not part of this phase's exit
       criteria): file tools (`get-file`, `get-file-data`, `upload-file`,
       `upload-file-from-url`, `update-file`, `update-file-from-url`) and
@@ -434,6 +449,38 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
 - [ ] Once 0.7.0's tools are code-complete, unit/integration tested, and
       phpcs clean, tag **0.7.0** (beta, per the odd/even convention).
 - [ ] Live-verify each new tool against the real wiki, then tag **0.8.0**.
+
+### Manual verification for 0.7.0 -> 0.8.0, once deployed:
+
+- [ ] Deploy to the live host and run `php maintenance/update.php` (no
+      schema changes expected — this phase adds no new tables/config, only
+      REST-injected services — but re-run as a sanity check per the
+      Deployment checklist below).
+- [ ] `tools/list` via the MCP Inspector reports 16 tools with correct
+      schemas.
+- [ ] `whoami` returns the real authenticated username when called through
+      an authorized Claude OAuth session, and "Not authenticated" when
+      called with no `Authorization` header at all.
+- [ ] `get-site-info` reports the real MediaWiki version and this
+      extension's own name (`Mcp`) in its extensions list.
+- [ ] `get-pages` against 2-3 real titles (including one nonexistent one)
+      returns a batch response with one inline error and the rest
+      succeeding.
+- [ ] `get-recent-changes` reflects a real recent edit made through the
+      normal wiki UI.
+- [ ] `get-links-here` against a page with known real incoming links
+      reports them.
+- [ ] `compare-pages` against two real consecutive revisions of the same
+      page produces a readable diff.
+- [ ] `parse-wikitext` renders a real template used on the wiki correctly.
+- [ ] `move-page` against a real disposable test page moves it and leaves
+      a redirect; delete the test page and its redirect by hand afterward
+      (no delete tool exists, same posture as Phase 3's write-tool
+      verification).
+- [ ] Confirm every new write-tool edit summary/move reason carries
+      "(via MCP)" when a custom one is supplied, exactly as designed in
+      Task 7 — not just the defaults.
+- [ ] Once all of the above pass, tag **0.8.0**.
 
 ## Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
 
