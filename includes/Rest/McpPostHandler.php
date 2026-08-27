@@ -30,6 +30,7 @@ use MediaWiki\Extension\Mcp\Tools\ParseWikitextTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Extension\Mcp\Tools\UndeletePageTool;
 use MediaWiki\Extension\Mcp\Tools\UpdateFileFromUrlTool;
 use MediaWiki\Extension\Mcp\Tools\UpdateFileTool;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
@@ -39,6 +40,7 @@ use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Page\DeletePageFactory;
 use MediaWiki\Page\MovePageFactory;
+use MediaWiki\Page\UndeletePageFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserFactory;
 use MediaWiki\Registration\ExtensionRegistry;
@@ -77,6 +79,7 @@ final class McpPostHandler extends Handler {
 	private ParserFactory $parserFactory;
 	private RepoGroup $repoGroup;
 	private DeletePageFactory $deletePageFactory;
+	private UndeletePageFactory $undeletePageFactory;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -95,6 +98,7 @@ final class McpPostHandler extends Handler {
 		ParserFactory $parserFactory,
 		RepoGroup $repoGroup,
 		DeletePageFactory $deletePageFactory,
+		UndeletePageFactory $undeletePageFactory,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -112,6 +116,7 @@ final class McpPostHandler extends Handler {
 		$this->parserFactory = $parserFactory;
 		$this->repoGroup = $repoGroup;
 		$this->deletePageFactory = $deletePageFactory;
+		$this->undeletePageFactory = $undeletePageFactory;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -448,6 +453,9 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetFileTool( $this->titleFactory, $this->repoGroup ) );
 		$registry->register( new GetFileDataTool( $this->titleFactory, $this->repoGroup ) );
 		$registry->register( new DeletePageTool( $this->titleFactory, $this->deletePageFactory ) );
+		$registry->register(
+			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory )
+		);
 		return $registry;
 	}
 }

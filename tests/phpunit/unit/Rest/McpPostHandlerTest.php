@@ -59,6 +59,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( \RepoGroup::class ),
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -260,6 +261,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( \RepoGroup::class ),
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -315,6 +317,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
 			$this->createMock( \RepoGroup::class ),
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -874,6 +877,6 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
-		$this->assertCount( 23, $body['result']['tools'] );
+		$this->assertCount( 24, $body['result']['tools'] );
 	}
 }

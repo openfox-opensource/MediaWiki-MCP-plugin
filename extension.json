@@ -46,6 +46,7 @@
 				"ParserFactory",
 				"RepoGroup",
 				"DeletePageFactory",
+				"UndeletePageFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",
