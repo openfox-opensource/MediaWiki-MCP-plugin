@@ -847,4 +847,27 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
+
+	public function testToolsListReturnsExactlySixteenTools(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'tools/list', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.5.1' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertCount( 16, $body['result']['tools'] );
+	}
 }

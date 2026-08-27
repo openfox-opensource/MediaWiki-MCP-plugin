@@ -69,6 +69,10 @@ final class ParseWikitextTool implements Tool {
 			$title = $this->titleFactory->newMainPage();
 		}
 
+		if ( !$authority->isAllowed( 'read' ) ) {
+			return ToolResult::error( 'You do not have permission to read this wiki.' );
+		}
+
 		$parser = $this->parserFactory->create();
 		$output = $parser->parse( $wikitext, $title, ParserOptions::newFromAnon() );
 		$html = $output->getText();

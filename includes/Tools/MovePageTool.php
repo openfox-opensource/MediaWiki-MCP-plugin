@@ -77,7 +77,12 @@ final class MovePageTool implements Tool, WriteTool {
 			return ToolResult::error( "Invalid title: $toText" );
 		}
 
-		if ( !$authority->authorizeWrite( 'move', $fromTitle ) ) {
+		$noRedirect = $arguments['noRedirect'] ?? false;
+		if ( !is_bool( $noRedirect ) ) {
+			return ToolResult::error( '"noRedirect" must be a boolean.' );
+		}
+
+		if ( !$authority->definitelyCan( 'move', $fromTitle ) ) {
 			return ToolResult::error( 'You do not have permission to move this page.' );
 		}
 
@@ -85,11 +90,6 @@ final class MovePageTool implements Tool, WriteTool {
 		$reasonText = is_string( $reason ) && $reason !== ''
 			? $reason . ' (via MCP)'
 			: 'Moved via MCP';
-
-		$noRedirect = $arguments['noRedirect'] ?? false;
-		if ( !is_bool( $noRedirect ) ) {
-			return ToolResult::error( '"noRedirect" must be a boolean.' );
-		}
 
 		$movePage = $this->movePageFactory->newMovePage( $fromTitle, $toTitle );
 		$status = $movePage->moveIfAllowed( $authority, $reasonText, !$noRedirect );

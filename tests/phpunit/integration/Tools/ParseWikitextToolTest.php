@@ -23,7 +23,7 @@ class ParseWikitextToolTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function newAuthority(): SimpleAuthority {
-		return new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
+		return new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [ 'read' ] );
 	}
 
 	public function testParsesBoldWikitextToHtml(): void {
@@ -73,5 +73,16 @@ class ParseWikitextToolTest extends MediaWikiIntegrationTestCase {
 			->execute( [ 'wikitext' => 'x', 'title' => '<>' ], $this->newAuthority() )
 			->toArray();
 		$this->assertTrue( $result['isError'] );
+	}
+
+	public function testRefusesWithoutReadPermission(): void {
+		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Blind' ), [] );
+
+		$result = $this->newTool()
+			->execute( [ 'wikitext' => "'''bold text'''" ], $authority )
+			->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'permission', $result['content'][0]['text'] );
 	}
 }
