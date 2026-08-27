@@ -452,17 +452,28 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
 
 ### Manual verification for 0.7.0 -> 0.8.0, once deployed:
 
-- [ ] Deploy to the live host and run `php maintenance/update.php` (no
-      schema changes expected — this phase adds no new tables/config, only
-      REST-injected services — but re-run as a sanity check per the
-      Deployment checklist below).
-- [ ] `tools/list` via the MCP Inspector reports 16 tools with correct
-      schemas.
-- [ ] `whoami` returns the real authenticated username when called through
-      an authorized Claude OAuth session, and "Not authenticated" when
-      called with no `Authorization` header at all.
-- [ ] `get-site-info` reports the real MediaWiki version and this
-      extension's own name (`Mcp`) in its extensions list.
+- [x] Deploy to the live host and run `php maintenance/update.php`
+      — **done 2026-08-27**: no schema changes, ran clean
+      (`php84 maintenance/update.php --quick`); prior 0.5.5 deployment
+      backed up to `extensions/Mcp.backup-0.5.5` on the host before
+      overwriting.
+- [x] `tools/list` via a direct `curl` reports 16 tools with correct
+      schemas — **confirmed live 2026-08-27** (not run through the MCP
+      Inspector specifically, but the raw JSON-RPC response was inspected
+      directly and lists exactly the 16 expected tool names/schemas).
+- [~] `whoami` returns "Not authenticated" when called with no
+      `Authorization` header at all — **confirmed live 2026-08-27**. Not
+      yet confirmed: the real-authenticated-username half, which needs an
+      actual OAuth session — deferred to the combined 0.7.5 verification
+      pass.
+- [x] `get-site-info` reports the real MediaWiki version and this
+      extension's own name (`Mcp`) in its extensions list — **confirmed
+      live 2026-08-27**: reports `1.43.1`, real site name "Example Wiki", and `Mcp` alongside the wiki's other real extensions.
+- [x] `parse-wikitext` works for an anonymous caller on this (public)
+      wiki — **confirmed live 2026-08-27**, both before and after Task 7's
+      final-review fix added the `read`-permission gate; the gate doesn't
+      break the common public-wiki case, only the private-wiki case it was
+      added to close.
 - [ ] `get-pages` against 2-3 real titles (including one nonexistent one)
       returns a batch response with one inline error and the rest
       succeeding.
