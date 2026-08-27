@@ -868,6 +868,6 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
-		$this->assertCount( 16, $body['result']['tools'] );
+		$this->assertCount( 20, $body['result']['tools'] );
 	}
 }

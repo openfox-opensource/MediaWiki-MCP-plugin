@@ -27,7 +27,11 @@ use MediaWiki\Extension\Mcp\Tools\ParseWikitextTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Extension\Mcp\Tools\UpdateFileFromUrlTool;
+use MediaWiki\Extension\Mcp\Tools\UpdateFileTool;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
+use MediaWiki\Extension\Mcp\Tools\UploadFileFromUrlTool;
+use MediaWiki\Extension\Mcp\Tools\UploadFileTool;
 use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\Page\MovePageFactory;
@@ -426,6 +430,10 @@ final class McpPostHandler extends Handler {
 			new ComparePagesTool( $this->revisionLookup, $this->titleFactory )
 		);
 		$registry->register( new ParseWikitextTool( $this->parserFactory, $this->titleFactory ) );
+		$registry->register( new UploadFileTool() );
+		$registry->register( new UploadFileFromUrlTool() );
+		$registry->register( new UpdateFileTool() );
+		$registry->register( new UpdateFileFromUrlTool() );
 		return $registry;
 	}
 }
