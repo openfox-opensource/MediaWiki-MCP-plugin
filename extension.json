@@ -44,6 +44,7 @@
 				"BacklinkCacheFactory",
 				"MovePageFactory",
 				"ParserFactory",
+				"RepoGroup",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",

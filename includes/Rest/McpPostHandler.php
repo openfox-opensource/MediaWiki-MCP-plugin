@@ -15,6 +15,7 @@ use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetFileTool;
 use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
@@ -46,6 +47,7 @@ use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
 use Psr\Log\LoggerInterface;
+use RepoGroup;
 use SearchEngineFactory;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
@@ -70,6 +72,7 @@ final class McpPostHandler extends Handler {
 	private BacklinkCacheFactory $backlinkCacheFactory;
 	private MovePageFactory $movePageFactory;
 	private ParserFactory $parserFactory;
+	private RepoGroup $repoGroup;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -86,6 +89,7 @@ final class McpPostHandler extends Handler {
 		BacklinkCacheFactory $backlinkCacheFactory,
 		MovePageFactory $movePageFactory,
 		ParserFactory $parserFactory,
+		RepoGroup $repoGroup,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -101,6 +105,7 @@ final class McpPostHandler extends Handler {
 		$this->backlinkCacheFactory = $backlinkCacheFactory;
 		$this->movePageFactory = $movePageFactory;
 		$this->parserFactory = $parserFactory;
+		$this->repoGroup = $repoGroup;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -434,6 +439,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new UploadFileFromUrlTool() );
 		$registry->register( new UpdateFileTool() );
 		$registry->register( new UpdateFileFromUrlTool() );
+		$registry->register( new GetFileTool( $this->titleFactory, $this->repoGroup ) );
 		return $registry;
 	}
 }
