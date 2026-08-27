@@ -43,6 +43,7 @@
 				"NamespaceInfo",
 				"BacklinkCacheFactory",
 				"MovePageFactory",
+				"ParserFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",
