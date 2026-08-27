@@ -15,6 +15,7 @@ use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetFileDataTool;
 use MediaWiki\Extension\Mcp\Tools\GetFileTool;
 use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
@@ -440,6 +441,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new UpdateFileTool() );
 		$registry->register( new UpdateFileFromUrlTool() );
 		$registry->register( new GetFileTool( $this->titleFactory, $this->repoGroup ) );
+		$registry->register( new GetFileDataTool( $this->titleFactory, $this->repoGroup ) );
 		return $registry;
 	}
 }
