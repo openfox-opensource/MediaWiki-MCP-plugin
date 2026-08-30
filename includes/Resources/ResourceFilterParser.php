@@ -27,16 +27,13 @@ final class ResourceFilterParser {
 	/**
 	 * @param array $rawFilters $wgMcpResourceFilters as configured.
 	 * @param NamespaceInfo $namespaceInfo
-	 * @param TitleFactory $titleFactory
+	 * @param TitleFactory $titleFactory Unused in this first cut — namespace
+	 *   resolution goes through NamespaceInfo::getCanonicalIndex() directly,
+	 *   which only handles canonical English names (localized namespace
+	 *   aliases are a known v1 gap, not required now — see the design spec).
+	 *   Kept as a parameter so closing that gap later isn't a signature change.
 	 * @return array{allPages: bool, contentNamespaces: bool, namespaces: int[], tags: string[]}
 	 */
-	// $titleFactory is unused in this first cut — namespace resolution goes
-	// through NamespaceInfo::getCanonicalIndex() directly, which only
-	// handles canonical English names (localized namespace aliases are a
-	// known v1 gap, not required now — see the design spec). Kept as a
-	// parameter so closing that gap later isn't a signature change; if
-	// `composer test` flags it as unused, add the real suppression
-	// mediawiki-codesniffer wants rather than guessing one here.
 	public static function parse(
 		array $rawFilters,
 		NamespaceInfo $namespaceInfo,
