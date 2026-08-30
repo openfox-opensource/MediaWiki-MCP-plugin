@@ -778,6 +778,8 @@ the full plan.
 
 ## Phase 6 — Gallery release (1.0.0)
 
+- [ ] Assess the whole codebase according to the official best practice at
+      `https://www.mediawiki.org/wiki/Best_practices_for_extensions`
 - [ ] Prepare and publish the extension to the MediaWiki extension gallery
       as **1.0.0** — the first release meant for operators other than this
       wiki.
