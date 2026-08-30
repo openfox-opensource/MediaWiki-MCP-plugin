@@ -23,12 +23,19 @@
 		"includes/ServiceWiring.php"
 	],
 	"Hooks": {
-		"LoadExtensionSchemaUpdates": "main"
+		"LoadExtensionSchemaUpdates": "main",
+		"ParserFirstCallInit": "parserFunctions"
 	},
 	"HookHandlers": {
 		"main": {
 			"class": "MediaWiki\\Extension\\Mcp\\Hooks\\SchemaHooks"
+		},
+		"parserFunctions": {
+			"class": "MediaWiki\\Extension\\Mcp\\Hooks\\ParserFunctionHooks"
 		}
+	},
+	"ExtensionMessagesFiles": {
+		"McpMagic": "i18n/Mcp.magic.php"
 	},
 	"RestRoutes": [
 		{
