@@ -27,9 +27,17 @@ tool count from 8 to 16, adding `get-site-info`, `get-pages`,
 `get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
 `whoami`, and the write tool `move-page` — unit/integration tested and
 phpcs clean, not yet live-verified (see `TODO.md`'s 0.7.0 → 0.8.0 manual
-verification checklist). See [`PLAN.md`](PLAN.md) for the full design and
-phased delivery plan, and [`TODO.md`](TODO.md) for the detailed,
-checked-off exit criteria per phase.
+verification checklist). Phase 4.5 is code-complete as of 0.7.5, bringing
+the tool count from 16 to 24: the read-only file tools `get-file` and
+`get-file-data`, plus the write tools `delete-page` and `undelete-page`,
+are fully implemented and unit/integration tested; `upload-file`,
+`upload-file-from-url`, `update-file`, and `update-file-from-url` are
+registered for API-discovery parity but are not yet implemented — calling
+any of them returns an error result. None of Phase 4.5's tools are yet
+live-verified (see `TODO.md`'s Phase 4.5 manual verification checklist).
+See [`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
+[`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per
+phase.
 
 ## Requirements
 
@@ -120,9 +128,11 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpAllowedOrigins` | `[]` | Origins allowed to send a *present* `Origin` header to the MCP endpoint. Requests with no `Origin` header (the normal server-to-server case) are always allowed; a present `Origin` not in this list is rejected with `403`. |
 | `$wgMcpRateLimit` | `60` | Maximum MCP requests allowed per `$wgMcpRateLimitWindow` seconds, per client IP. Set to `0` to disable rate limiting. |
 | `$wgMcpRateLimitWindow` | `60` | Time window, in seconds, over which `$wgMcpRateLimit` is enforced. |
-| `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`, `move-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. When `Extension:OAuth` is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the `Authorization: Bearer` header — see the Route B/Route C explanation in `PLAN.md` §5. |
+| `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`, `move-page`, `delete-page`, `undelete-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. When `Extension:OAuth` is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the `Authorization: Bearer` header — see the Route B/Route C explanation in `PLAN.md` §5. |
 | `$wgMcpServiceUsername` | `""` | Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for `$wgMcpBearerToken` to have any effect. |
 | `$wgMcpVerboseErrors` | `false` | When `true`, every rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its error message — see `PLAN.md` §5 and the Route C design spec for the full taxonomy. **Off by default and meant to stay off in production** — these are error responses on a public endpoint, and verbose detail can reveal infrastructure information (rate-limit thresholds, exact configuration problems) to any caller, including anonymous or malicious ones. Enable only for controlled debugging. |
+| `$wgMcpGetPageDefaultMaxBytes` | `20000` | Default byte cap on `get-page`'s returned wikitext when a call omits `maxBytes`. This is a tool safety limit, not a MediaWiki restriction (`$wgMaxArticleSize` defaults to 2048 KiB) — raise it if your wiki's callers routinely need more than 20KB back without passing `maxBytes` explicitly. |
+| `$wgMcpGetPageMaxBytesCeiling` | `100000` | Hard ceiling on `get-page`'s `maxBytes` override — a single call cannot request more than this regardless of `$wgMcpGetPageDefaultMaxBytes`. |
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. Route C (full OAuth 2.1, per-user attribution) is

@@ -46,6 +46,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'McpBearerToken' => '',
 			'McpServiceUsername' => '',
 			'McpVerboseErrors' => false,
+			'McpGetPageDefaultMaxBytes' => 20000,
+			'McpGetPageMaxBytesCeiling' => 100000,
 		] );
 
 		return new McpPostHandler(
@@ -57,6 +59,9 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
 			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
+			$this->createMock( \RepoGroup::class ),
+			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -251,11 +256,16 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
+				'McpGetPageDefaultMaxBytes' => 20000,
+				'McpGetPageMaxBytesCeiling' => 100000,
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
 			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
+			$this->createMock( \RepoGroup::class ),
+			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -304,11 +314,16 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
+				'McpGetPageDefaultMaxBytes' => 20000,
+				'McpGetPageMaxBytesCeiling' => 100000,
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
 			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
 			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
+			$this->createMock( \RepoGroup::class ),
+			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
+			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
@@ -848,7 +863,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
-	public function testToolsListReturnsExactlySixteenTools(): void {
+	public function testToolsListReturnsExactlyTwentyFourTools(): void {
 		$request = new RequestData( [
 			'method' => 'POST',
 			'headers' => [ 'Content-Type' => 'application/json' ],
@@ -868,6 +883,6 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
-		$this->assertCount( 16, $body['result']['tools'] );
+		$this->assertCount( 24, $body['result']['tools'] );
 	}
 }

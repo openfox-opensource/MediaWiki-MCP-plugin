@@ -232,11 +232,15 @@ existing prompts survive the migration.
 | `get-category-members` | Pages in a category | Paginate |
 
 **v2 (write, gated behind Route B or C):** `update-page`, `create-page`.
-Both set `needsWriteAccess()` and go through `Authority` permission checks and
-`$wgRateLimits`. Deletion is deliberately out of scope — see Phase 3's
-"Manual verification" notes in `TODO.md` for the live-testing finding that
-confirmed this as the right posture for an AI-facing connector, not just an
-omission. `move-page` is planned for Phase 4 (tool parity).
+Both set `needsWriteAccess()` and go through `Authority` permission checks
+and `$wgRateLimits`. `move-page` is planned for Phase 4 (tool parity).
+Deletion was initially deliberately out of scope — see Phase 3's "Manual
+verification" notes in `TODO.md` for the live-testing finding that
+motivated that call — but was reversed as an explicit decision in Phase
+4.5: `delete-page`/`undelete-page` ship gated by the same
+`Authority`/`WriteTool` checks as every other write tool, with no
+additional safety net beyond that — see
+`docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`.
 
 **v3 (tool parity with [ProfessionalWiki/mediawiki-mcp-server](https://github.com/ProfessionalWiki/mediawiki-mcp-server),
 Phase 4):** that server is the de facto reference MCP implementation for
@@ -368,9 +372,13 @@ a deliberate goal, decided 2026-08-26. Its tool set splits three ways:
     (`get-file`, `get-file-data`, `upload-file`, `upload-file-from-url`,
     `update-file`, `update-file-from-url` — binary handling over MCP is a
     materially bigger scope than the rest of this phase) and
-    `delete-page`/`undelete-page` (deletion stays out of scope per the v2
-    tool-surface decision above; revisit only as its own explicit decision,
-    not as a byproduct of this phase).
+    `delete-page`/`undelete-page`, both originally deferred here. `get-file`,
+    `get-file-data`, `delete-page`, and `undelete-page` shipped in Phase 4.5
+    instead of staying deferred — see the reversed "v2" note above. What
+    remains deferred (past 1.0.0): non-image file types, and real
+    implementations of `upload-file`, `upload-file-from-url`, `update-file`,
+    and `update-file-from-url` (registered as of Phase 4.5 for
+    API-discovery parity only — each returns an error result when called).
 
 **Versioning:** 0.7.0 code-complete (odd, beta) → live-verify against the
 real wiki → 0.8.0 (even), per the existing convention.

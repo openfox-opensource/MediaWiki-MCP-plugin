@@ -29,6 +29,10 @@ final class ToolResult {
 		return new self( [ [ 'type' => 'text', 'text' => $message ] ], true );
 	}
 
+	public static function image( string $base64Data, string $mimeType ): self {
+		return new self( [ [ 'type' => 'image', 'data' => $base64Data, 'mimeType' => $mimeType ] ], false );
+	}
+
 	public function toArray(): array {
 		return [
 			'content' => $this->content,

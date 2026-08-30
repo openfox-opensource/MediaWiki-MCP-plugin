@@ -1,6 +1,6 @@
 {
 	"name": "Mcp",
-	"version": "0.7.0",
+	"version": "0.7.5",
 	"author": [
 		"EvoGamer"
 	],
@@ -44,6 +44,9 @@
 				"BacklinkCacheFactory",
 				"MovePageFactory",
 				"ParserFactory",
+				"RepoGroup",
+				"DeletePageFactory",
+				"UndeletePageFactory",
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",
@@ -91,6 +94,14 @@
 		"McpVerboseErrors": {
 			"value": false,
 			"description": "When true, every MCP endpoint rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its message — see docs/superpowers/specs/2026-08-25-oauth-route-c-design.md §6. Off by default: these are error responses on a public endpoint, and verbose detail (rate-limit thresholds, exact config problems) can reveal infrastructure details to any caller, including anonymous or malicious ones. Enable only for controlled debugging, not as a production default."
+		},
+		"McpGetPageDefaultMaxBytes": {
+			"value": 20000,
+			"description": "Default byte cap on get-page's returned wikitext when the caller omits maxBytes. Content beyond this is truncated with a notice. This is a tool-imposed safety limit, not a MediaWiki restriction ($wgMaxArticleSize defaults to 2048 KiB)."
+		},
+		"McpGetPageMaxBytesCeiling": {
+			"value": 100000,
+			"description": "Hard ceiling on get-page's maxBytes override — a caller cannot request more than this in a single call, regardless of McpGetPageDefaultMaxBytes."
 		}
 	},
 	"manifest_version": 2

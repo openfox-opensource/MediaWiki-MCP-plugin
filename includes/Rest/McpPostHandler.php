@@ -14,7 +14,10 @@ use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
+use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
+use MediaWiki\Extension\Mcp\Tools\GetFileDataTool;
+use MediaWiki\Extension\Mcp\Tools\GetFileTool;
 use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
 use MediaWiki\Extension\Mcp\Tools\GetPagesTool;
@@ -27,10 +30,17 @@ use MediaWiki\Extension\Mcp\Tools\ParseWikitextTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageByPrefixTool;
 use MediaWiki\Extension\Mcp\Tools\SearchPageTool;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Extension\Mcp\Tools\UndeletePageTool;
+use MediaWiki\Extension\Mcp\Tools\UpdateFileFromUrlTool;
+use MediaWiki\Extension\Mcp\Tools\UpdateFileTool;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
+use MediaWiki\Extension\Mcp\Tools\UploadFileFromUrlTool;
+use MediaWiki\Extension\Mcp\Tools\UploadFileTool;
 use MediaWiki\Extension\Mcp\Tools\WhoamiTool;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\Page\DeletePageFactory;
 use MediaWiki\Page\MovePageFactory;
+use MediaWiki\Page\UndeletePageFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserFactory;
 use MediaWiki\Registration\ExtensionRegistry;
@@ -42,6 +52,7 @@ use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
 use Psr\Log\LoggerInterface;
+use RepoGroup;
 use SearchEngineFactory;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
@@ -66,6 +77,9 @@ final class McpPostHandler extends Handler {
 	private BacklinkCacheFactory $backlinkCacheFactory;
 	private MovePageFactory $movePageFactory;
 	private ParserFactory $parserFactory;
+	private RepoGroup $repoGroup;
+	private DeletePageFactory $deletePageFactory;
+	private UndeletePageFactory $undeletePageFactory;
 	private IConnectionProvider $connectionProvider;
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
@@ -82,6 +96,9 @@ final class McpPostHandler extends Handler {
 		BacklinkCacheFactory $backlinkCacheFactory,
 		MovePageFactory $movePageFactory,
 		ParserFactory $parserFactory,
+		RepoGroup $repoGroup,
+		DeletePageFactory $deletePageFactory,
+		UndeletePageFactory $undeletePageFactory,
 		IConnectionProvider $connectionProvider,
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
@@ -97,6 +114,9 @@ final class McpPostHandler extends Handler {
 		$this->backlinkCacheFactory = $backlinkCacheFactory;
 		$this->movePageFactory = $movePageFactory;
 		$this->parserFactory = $parserFactory;
+		$this->repoGroup = $repoGroup;
+		$this->deletePageFactory = $deletePageFactory;
+		$this->undeletePageFactory = $undeletePageFactory;
 		$this->connectionProvider = $connectionProvider;
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
@@ -402,7 +422,12 @@ final class McpPostHandler extends Handler {
 
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
-		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new GetPageTool(
+			$this->titleFactory,
+			$this->revisionLookup,
+			(int)$this->config->get( 'McpGetPageDefaultMaxBytes' ),
+			(int)$this->config->get( 'McpGetPageMaxBytesCeiling' )
+		) );
 		$registry->register( new GetPagesTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
@@ -411,7 +436,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
 		$registry->register(
-			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
+			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory, $this->parserFactory )
 		);
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
@@ -426,6 +451,16 @@ final class McpPostHandler extends Handler {
 			new ComparePagesTool( $this->revisionLookup, $this->titleFactory )
 		);
 		$registry->register( new ParseWikitextTool( $this->parserFactory, $this->titleFactory ) );
+		$registry->register( new UploadFileTool() );
+		$registry->register( new UploadFileFromUrlTool() );
+		$registry->register( new UpdateFileTool() );
+		$registry->register( new UpdateFileFromUrlTool() );
+		$registry->register( new GetFileTool( $this->titleFactory, $this->repoGroup ) );
+		$registry->register( new GetFileDataTool( $this->titleFactory, $this->repoGroup ) );
+		$registry->register( new DeletePageTool( $this->titleFactory, $this->deletePageFactory ) );
+		$registry->register(
+			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory )
+		);
 		return $registry;
 	}
 }
