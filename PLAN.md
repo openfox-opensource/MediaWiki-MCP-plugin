@@ -372,9 +372,13 @@ a deliberate goal, decided 2026-08-26. Its tool set splits three ways:
     (`get-file`, `get-file-data`, `upload-file`, `upload-file-from-url`,
     `update-file`, `update-file-from-url` — binary handling over MCP is a
     materially bigger scope than the rest of this phase) and
-    `delete-page`/`undelete-page` (deletion stays out of scope per the v2
-    tool-surface decision above; revisit only as its own explicit decision,
-    not as a byproduct of this phase).
+    `delete-page`/`undelete-page`, both originally deferred here. `get-file`,
+    `get-file-data`, `delete-page`, and `undelete-page` shipped in Phase 4.5
+    instead of staying deferred — see the reversed "v2" note above. What
+    remains deferred (past 1.0.0): non-image file types, and real
+    implementations of `upload-file`, `upload-file-from-url`, `update-file`,
+    and `update-file-from-url` (registered as of Phase 4.5 for
+    API-discovery parity only — each returns an error result when called).
 
 **Versioning:** 0.7.0 code-complete (odd, beta) → live-verify against the
 real wiki → 0.8.0 (even), per the existing convention.

@@ -489,9 +489,8 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
       page produces a readable diff.
 - [ ] `parse-wikitext` renders a real template used on the wiki correctly.
 - [ ] `move-page` against a real disposable test page moves it and leaves
-      a redirect; delete the test page and its redirect by hand afterward
-      (no delete tool exists, same posture as Phase 3's write-tool
-      verification).
+      a redirect; clean up the test page and its redirect afterward via
+      `delete-page` (shipped in Phase 4.5) rather than by hand.
 - [ ] Confirm every new write-tool edit summary/move reason carries
       "(via MCP)" when a custom one is supplied, exactly as designed in
       Task 7 — not just the defaults.

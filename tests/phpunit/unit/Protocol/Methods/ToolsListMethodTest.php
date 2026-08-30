@@ -31,7 +31,7 @@ use MediaWikiUnitTestCase;
  */
 class ToolsListMethodTest extends MediaWikiUnitTestCase {
 
-	public function testAdvertisesSixteenTools(): void {
+	public function testAdvertisesEveryRegisteredTool(): void {
 		$registry = new ToolRegistry();
 		$registry->register( new GetPageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
