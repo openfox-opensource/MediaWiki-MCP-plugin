@@ -22,9 +22,8 @@
 			"minus-x fix .",
 			"phpcbf"
 		],
-		"phpunit": [
-			"echo 'See DEV-SETUP.md — run from mediawiki-core/, e.g.: php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Protocol/DispatcherTest.php'"
-		]
+		"phpunit": "cd mediawiki-core && php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit",
+		"phpunit:integration": "cd mediawiki-core && php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/integration"
 	},
 	"config": {
 		"allow-plugins": {
