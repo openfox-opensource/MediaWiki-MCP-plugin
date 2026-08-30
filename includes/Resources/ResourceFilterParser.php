@@ -26,6 +26,8 @@ final class ResourceFilterParser {
 
 	/**
 	 * @param array $rawFilters $wgMcpResourceFilters as configured.
+	 * @param NamespaceInfo $namespaceInfo
+	 * @param TitleFactory $titleFactory
 	 * @return array{allPages: bool, contentNamespaces: bool, namespaces: int[], tags: string[]}
 	 */
 	// $titleFactory is unused in this first cut — namespace resolution goes
