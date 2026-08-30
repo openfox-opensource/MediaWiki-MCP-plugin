@@ -14,9 +14,11 @@ use MediaWiki\Permissions\Authority;
 final class InitializeMethod {
 
 	private string $negotiatedProtocolVersion;
+	private string $serverVersion;
 
-	public function __construct( string $negotiatedProtocolVersion ) {
+	public function __construct( string $negotiatedProtocolVersion, string $serverVersion ) {
 		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
+		$this->serverVersion = $serverVersion;
 	}
 
 	public function handle( array $params, Authority $authority ): array {
@@ -27,7 +29,7 @@ final class InitializeMethod {
 			],
 			'serverInfo' => [
 				'name' => 'mediawiki-mcp',
-				'version' => '0.1.0',
+				'version' => $this->serverVersion,
 			],
 		];
 	}

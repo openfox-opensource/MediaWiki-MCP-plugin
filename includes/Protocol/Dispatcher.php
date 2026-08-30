@@ -19,10 +19,16 @@ final class Dispatcher {
 
 	private ToolRegistry $toolRegistry;
 	private string $negotiatedProtocolVersion;
+	private string $serverVersion;
 
-	public function __construct( ToolRegistry $toolRegistry, string $negotiatedProtocolVersion ) {
+	public function __construct(
+		ToolRegistry $toolRegistry,
+		string $negotiatedProtocolVersion,
+		string $serverVersion
+	) {
 		$this->toolRegistry = $toolRegistry;
 		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
+		$this->serverVersion = $serverVersion;
 	}
 
 	/**
@@ -77,7 +83,8 @@ final class Dispatcher {
 	private function call( string $method, array $params, Authority $authority ): array {
 		switch ( $method ) {
 			case 'initialize':
-				return ( new InitializeMethod( $this->negotiatedProtocolVersion ) )->handle( $params, $authority );
+				$initializeMethod = new InitializeMethod( $this->negotiatedProtocolVersion, $this->serverVersion );
+				return $initializeMethod->handle( $params, $authority );
 			case 'notifications/initialized':
 				// No-op: acknowledged, but for a notification the caller
 				// discards this result anyway (see $isNotification above).

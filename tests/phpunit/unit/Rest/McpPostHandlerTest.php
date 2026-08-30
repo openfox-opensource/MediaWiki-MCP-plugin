@@ -37,7 +37,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		// MediaWikiUnitTestCase deliberately disables for unit tests
 		// (ExtensionRegistry::disableForTest()) and throws. Tests that need
 		// Route C behaviour pass true explicitly.
-		bool $oauthExtensionLoaded = false
+		bool $oauthExtensionLoaded = false,
+		// Same reasoning as $oauthExtensionLoaded above: a non-null default
+		// avoids the real ExtensionRegistry::getAllThings() lookup.
+		string $serverVersion = '0.0.0-test'
 	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
@@ -67,7 +70,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
 			$logger,
-			$oauthExtensionLoaded
+			$oauthExtensionLoaded,
+			$serverVersion
 		);
 	}
 
@@ -274,7 +278,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				$this->createMock( UserFactory::class )
 			),
 			$logger,
-			false
+			false,
+			'0.0.0-test'
 		);
 
 		$this->executeHandler(
@@ -332,7 +337,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				$this->createMock( UserFactory::class )
 			),
 			$logger,
-			false
+			false,
+			'0.0.0-test'
 		);
 
 		// McpPostHandler::MAX_BODY_BYTES is 262144; one byte over trips the
@@ -863,6 +869,29 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
+	public function testInitializeReportsTheConfiguredServerVersionNotAHardcodedOne(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, false, '7.8.9' ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.5.3' )
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertSame( '7.8.9', $body['result']['serverInfo']['version'] );
+	}
+
 	public function testToolsListReturnsExactlyTwentyFourTools(): void {
 		$request = new RequestData( [
 			'method' => 'POST',
@@ -884,5 +913,46 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertCount( 24, $body['result']['tools'] );
+	}
+
+	public function testToolsListAnnotatesEveryToolWithReadOnlyAndOpenWorldHints(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'tools/list', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.5.2' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$byName = [];
+		foreach ( $body['result']['tools'] as $tool ) {
+			$byName[$tool['name']] = $tool['annotations'];
+			// Every tool declares readOnlyHint and openWorldHint...
+			$this->assertArrayHasKey( 'readOnlyHint', $tool['annotations'] );
+			$this->assertArrayHasKey( 'openWorldHint', $tool['annotations'] );
+			// ...but destructiveHint/idempotentHint only make sense for write tools.
+			$this->assertSame(
+				!$tool['annotations']['readOnlyHint'],
+				array_key_exists( 'destructiveHint', $tool['annotations'] )
+			);
+		}
+
+		$this->assertTrue( $byName['get-page']['readOnlyHint'] );
+		$this->assertFalse( $byName['delete-page']['readOnlyHint'] );
+		$this->assertTrue( $byName['delete-page']['destructiveHint'] );
+		$this->assertFalse( $byName['create-page']['destructiveHint'] );
+		$this->assertFalse( $byName['upload-file']['destructiveHint'] );
+		$this->assertTrue( $byName['upload-file-from-url']['openWorldHint'] );
+		$this->assertFalse( $byName['get-page']['openWorldHint'] );
 	}
 }

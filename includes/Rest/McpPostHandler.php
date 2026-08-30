@@ -86,6 +86,7 @@ final class McpPostHandler extends Handler {
 	private RequestAuthenticator $requestAuthenticator;
 	private LoggerInterface $logger;
 	private bool $oauthExtensionLoaded;
+	private string $serverVersion;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
@@ -104,7 +105,8 @@ final class McpPostHandler extends Handler {
 		WikiPageFactory $wikiPageFactory,
 		RequestAuthenticator $requestAuthenticator,
 		?LoggerInterface $logger = null,
-		?bool $oauthExtensionLoaded = null
+		?bool $oauthExtensionLoaded = null,
+		?string $serverVersion = null
 	) {
 		$this->revisionLookup = $revisionLookup;
 		$this->searchEngineFactory = $searchEngineFactory;
@@ -124,6 +126,8 @@ final class McpPostHandler extends Handler {
 		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
 		$this->oauthExtensionLoaded = $oauthExtensionLoaded
 			?? ExtensionRegistry::getInstance()->isLoaded( 'OAuth' );
+		$this->serverVersion = $serverVersion
+			?? ( ExtensionRegistry::getInstance()->getAllThings()['Mcp']['version'] ?? 'unknown' );
 	}
 
 	public function needsReadAccess(): bool {
@@ -261,7 +265,7 @@ final class McpPostHandler extends Handler {
 		$authority = $outcome->getAuthority();
 
 		try {
-			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion );
+			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion, $this->serverVersion );
 			$result = $dispatcher->dispatch( $decoded, $authority );
 		} catch ( RpcException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );

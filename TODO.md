@@ -539,23 +539,136 @@ the full plan.
 
 ### Manual verification for 0.7.5 -> 0.8.0, once deployed:
 
-- [ ] Deploy to the live host and run `php maintenance/update.php`.
-- [ ] `tools/list` via a direct `curl` (or the MCP Inspector) reports 24
-      tools with correct schemas.
-- [ ] `get-file` against a real, existing file page returns accurate
-      metadata (size, MIME type, dimensions where applicable).
-- [ ] `get-file-data` against a real image file returns viewable image
-      content the client can render inline.
+- [x] Deploy to the live host and run `php maintenance/update.php` —
+      **done 2026-08-30**: previous live `extensions/Mcp` (0.7.0) backed up
+      to `extensions/Mcp.backup-0.7.0` on the host, new tree shipped via
+      `git archive super | ssh ... | tar -x` (tracked files only — the
+      gitignored `docs/CREDENTIALS.md`, `mediawiki-core/`, and `vendor/`
+      never touched the docroot), `php84 maintenance/update.php --quick`
+      run by the operator (the sandboxed session's auto-mode classifier
+      refused to run this one command itself). Live `extension.json` now
+      reads `0.7.5`.
+- [x] `tools/list` via a direct `curl` reports 24 tools with correct
+      schemas — **confirmed live 2026-08-30**, all 24 names present
+      including `delete-page`, `undelete-page`, `get-file`,
+      `get-file-data`, and the four not-implemented stubs.
+- [x] `get-file` against a real, existing file page returns accurate
+      metadata — **confirmed live 2026-08-30** against
+      `File:Alpha Centauri Logo.png`: 1631118 bytes, `image/png`,
+      1408x768, correct upload timestamp.
+- [x] `get-file-data` against a real image file returns viewable image
+      content the client can render inline — **confirmed live
+      2026-08-30** via direct `curl` against the same file: a
+      `type: "image"` content block came back (not a text/error block),
+      `isError: false`. Not yet confirmed through an actual MCP client's
+      rendering, only that the server produced a well-formed image block.
+- [x] **Bonus, not on the original list**: `get-page`'s new `maxBytes`
+      cap and `update-page`'s new `section`/`mode` params shipped in the
+      same 0.7.5 merge as the Phase 4.5 tools above — verified alongside
+      them, live 2026-08-30, against the real 28625-byte `Timeline` page:
+      default call truncates at 20000 bytes with the
+      `[Content truncated to 20000 bytes]` marker; `maxBytes: 100000`
+      returns the full page untruncated; `maxBytes: 500000` (above the
+      100000 ceiling) is cleanly refused with
+      `"maxBytes" cannot exceed 100000.` rather than silently clamped.
+      `update-page`'s section/mode params not yet live-tested — needs
+      authentication, see below.
+- [x] **Bonus finding**: anonymous calls to `delete-page`, `undelete-page`,
+      and the not-implemented file stubs (`upload-file` etc.) all return
+      `"This tool requires authentication."` rather than reaching their
+      own `execute()` — confirmed live 2026-08-30. This means a stub's own
+      "Not implemented yet…" text is only reachable by an *authenticated*
+      caller; anonymously, the `WriteTool` gate in `ToolsCallMethod`
+      answers first for all eight write tools alike. Not a bug (still a
+      clear, well-formed error either way), but worth knowing before
+      trusting the item below as fully checked from an anonymous probe
+      alone.
 - [ ] `delete-page` against a real disposable test page deletes it, then
       `undelete-page` restores it — confirm the page and its history are
       genuinely gone and genuinely restored, not just API-success
-      responses.
+      responses. **Blocked**: needs a real OAuth session (Route B's bearer
+      token is dead on this wiki per the Phase 3 finding above); the
+      2026-08-30 session's only available MediaWiki MCP tools were a
+      *different* server hitting the wiki's standard Action API, not this
+      extension's `/rest.php/mcp/v0` — using them would prove nothing
+      about this codebase. Needs the TIU_Wiki connector (or an equivalent
+      authenticated session) reconnected.
 - [ ] Confirm every new write-tool edit summary/reason carries
       "(via MCP)" when a custom one is supplied, exactly as designed in
-      Phase 4 — not just the defaults.
+      Phase 4 — not just the defaults. **Blocked**, same reason as above.
 - [ ] Confirm calling any of `upload-file`, `upload-file-from-url`,
       `update-file`, `update-file-from-url` returns a clear
       not-implemented error rather than a silent failure or crash.
+      **Partially confirmed** (anonymous call returns a clean
+      "requires authentication" error, not a crash or silent failure —
+      see the bonus finding above); the actual "Not implemented yet…" text
+      still needs an authenticated call to observe, same blocker as above.
+- [x] **Two bugs surfaced by live testing over the actual MCP connector**
+      (not caught by curl, since neither is visible from a raw JSON-RPC
+      call in isolation) — **found and fixed 2026-08-30**:
+  - [x] `serverInfo.version` in the `initialize` response was a hardcoded
+        literal `'0.1.0'` in `InitializeMethod`, never wired to
+        `extension.json`'s real `version` — it had been reporting `0.1.0`
+        regardless of the actual deployed version since Phase 1. Fixed by
+        threading a `serverVersion` string through
+        `McpPostHandler` → `Dispatcher` → `InitializeMethod`'s
+        constructors (same pattern as the existing
+        `negotiatedProtocolVersion`/`oauthExtensionLoaded` params),
+        resolved once in `McpPostHandler`'s constructor via
+        `ExtensionRegistry::getInstance()->getAllThings()['Mcp']['version']`.
+        Kept `InitializeMethod` itself free of any MediaWiki service
+        dependency (a first attempt called `ExtensionRegistry` directly
+        inside it, which broke `DispatcherTest`/unit-test coverage of that
+        class — MediaWiki's unit-test harness hard-disables
+        `ExtensionRegistry` access by design; only integration tests may
+        touch it). New coverage:
+        `DispatcherTest::testInitializeReportsTheServerVersionItWasConstructedWith`,
+        `McpPostHandlerTest::testInitializeReportsTheConfiguredServerVersionNotAHardcodedOne`.
+  - [x] Every tool now carries an `annotations` object in `tools/list`
+        (`readOnlyHint`, and for write tools `destructiveHint`/
+        `idempotentHint`, plus `openWorldHint` on every tool) per the MCP
+        spec's `ToolAnnotations`, so clients can distinguish read-only
+        tools from destructive ones without guessing from the
+        description text. `readOnlyHint` is derived from the same
+        `WriteTool` marker interface `ToolsCallMethod` already gates on;
+        `destructiveHint`/`idempotentHint` are omitted entirely for read
+        tools (meaningless when `readOnlyHint` is true, per spec) and
+        default to the spec's own write-tool defaults
+        (`destructiveHint: true`, `idempotentHint: false`) except for
+        `create-page`, `move-page`, `undelete-page`, `upload-file`, and
+        `upload-file-from-url` — none of which can destroy pre-existing
+        data the way `update-page`/`delete-page`/`update-file`/
+        `update-file-from-url` can. `openWorldHint` is `false` for every
+        tool except `upload-file-from-url`/`update-file-from-url` (the
+        only two that fetch an arbitrary caller-supplied URL rather than
+        only ever touching the configured wiki). New coverage:
+        `McpPostHandlerTest::testToolsListAnnotatesEveryToolWithReadOnlyAndOpenWorldHints`.
+      Both fixed on `super`, not yet redeployed to the live host as of
+      this writing — redeploy alongside the still-blocked authenticated
+      items above rather than as a separate round-trip.
+- [x] **Root-caused, 2026-08-30: why authentication looked stale
+      immediately after this deploy.** Not transitory, and not an auth
+      bug — the already-connected MCP client (TIU_Wiki) had cached the
+      pre-deploy 16-tool list and kept using it until manually
+      reconnected. This server declares `capabilities.tools.listChanged:
+      false`, which tells a spec-compliant client the tool list is
+      static for the life of the session and safe to cache indefinitely
+      (see the Phase 1 field-test note above, where this was already
+      identified as deliberate). Flipping that to `true` was considered
+      and **rejected**: doing so would promise a `notifications/
+      tools/list_changed` push this server can never actually send —
+      `AGENTS.md`'s hard constraint #1 is "No SSE, no streaming, no
+      long-lived connections... every request is one POST in, one JSON
+      object out," so there is no channel to push an unsolicited
+      notification down, session or no session. Advertising
+      `listChanged: true` without the ability to honour it would be
+      worse than the current honest `false` — a spec-compliant client
+      might wait indefinitely for a notification that structurally
+      cannot arrive. The real, permanent fix: **manually reconnect (or
+      start a fresh session with) any MCP client after deploying a
+      change that adds/removes/renames a tool** — added as a step below
+      and should be treated as a standing part of every future deploy,
+      not just this one.
 - [ ] Once all of the above pass, tag **0.8.0** (combined with Phase 4's
       still-outstanding live-verification items above).
 
@@ -616,3 +729,12 @@ host (not just the first deploy):
 - [x] Confirm `phase0/probe.php` has been deleted from the live docroot
       — **done 2026-08-24**. `phase0/.well-known/test.json` deliberately
       kept (harmless, no auth surface); not applicable here.
+- [ ] **After any deploy that adds, removes, or renames a tool: manually
+      reconnect every already-connected MCP client** (toggle the
+      connector off/on, or start a fresh session) — added 2026-08-30
+      after the tool count changed live and TIU_Wiki kept serving its
+      stale pre-deploy 16-tool list until reconnected. This server
+      cannot push `notifications/tools/list_changed` (no SSE/long-lived
+      connections, see `AGENTS.md`'s hard constraints), so a connected
+      client has no way to learn the list changed on its own — see the
+      Phase 4.5 verification section above for the full root-cause.

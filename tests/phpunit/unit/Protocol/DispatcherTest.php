@@ -26,7 +26,7 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 	}
 
 	private function newDispatcher( ?ToolRegistry $toolRegistry = null ): Dispatcher {
-		return new Dispatcher( $toolRegistry ?? new ToolRegistry(), '2025-06-18' );
+		return new Dispatcher( $toolRegistry ?? new ToolRegistry(), '2025-06-18', '0.0.0-test' );
 	}
 
 	public function testMissingJsonrpcKeyThrowsInvalidRequest(): void {
@@ -121,12 +121,21 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 	}
 
 	public function testInitializeEchoesTheNegotiatedProtocolVersion(): void {
-		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26' );
+		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26', '0.0.0-test' );
 		$result = $dispatcher->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
 			$this->newAuthority()
 		);
 		$this->assertSame( '2025-03-26', $result['result']['protocolVersion'] );
+	}
+
+	public function testInitializeReportsTheServerVersionItWasConstructedWith(): void {
+		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26', '9.9.9-injected' );
+		$result = $dispatcher->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertSame( '9.9.9-injected', $result['result']['serverInfo']['version'] );
 	}
 
 	public function testToolsListReturnsEmptyArrayForAnEmptyRegistry(): void {
