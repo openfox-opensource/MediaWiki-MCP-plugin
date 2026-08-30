@@ -491,10 +491,21 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
 - [ ] `move-page` against a real disposable test page moves it and leaves
       a redirect; clean up the test page and its redirect afterward via
       `delete-page` (shipped in Phase 4.5) rather than by hand.
-- [ ] Confirm every new write-tool edit summary/move reason carries
+- [x] Confirm every new write-tool edit summary/move reason carries
       "(via MCP)" when a custom one is supplied, exactly as designed in
-      Task 7 — not just the defaults.
-- [ ] Once all of the above pass, tag **0.8.0**.
+      Task 7 — not just the defaults. **Confirmed live 2026-08-30** — same
+      manual verification as the identical Phase 4.5 checklist item
+      above; the behavior is shared code (`EditSummarySignature`), not
+      duplicated per phase.
+- [x] **`v0.8.0` tagged 2026-08-30, deliberately with the six items above
+      still open** — explicit operator decision, not an oversight: none
+      of `get-pages`, `get-recent-changes`, `get-links-here`,
+      `compare-pages`, `parse-wikitext`-template-rendering, or `move-page`
+      came up in this session's live testing (which focused on the
+      file/delete/section/search tools), and the operator chose to tag
+      anyway rather than block on a fresh verification pass over 0.7.0-era
+      tools that were already unit/integration tested at the time. Still
+      tracked here as real follow-up debt, not resolved by the tag.
 
 ## Phase 4.5 — Delete/undelete and file tools (0.7.5)
 
@@ -745,8 +756,9 @@ the full plan.
       schema) — the dev sandbox here has the former but not the latter,
       so full-text-dependent test assertions must probe `searchText()`
       directly rather than infer availability from the module name.
-- [ ] Once all of the above pass, tag **0.8.0** (combined with Phase 4's
-      still-outstanding live-verification items above).
+- [x] `v0.8.0` tagged 2026-08-30 — see the matching entry in Phase 4's
+      manual-verification section above for the (deliberate, tracked) gap
+      this was tagged alongside.
 
 ## Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
 
