@@ -73,20 +73,23 @@ final class UpdatePageTool implements Tool, WriteTool {
 						. 'overwriting a newer change.',
 				],
 				'section' => [
-					'type' => [ 'integer', 'string' ],
+					'type' => 'integer',
+					'minimum' => 0,
 					'description' => 'Section index to update instead of the whole page — 0 = '
 						. 'lead, 1..N = heading sections, matching get-page\'s section parameter. '
-						. 'Accepts a numeric string (e.g. "1") as well as an integer. \'new\' is '
-						. 'not supported — use mode: \'append\' with content that begins with the '
-						. 'heading instead, e.g. "\n\n== History ==\n\nBody."',
+						. 'A numeric string (e.g. "1") is also accepted. \'new\' is not supported '
+						. '— use mode: \'append\' with content that begins with the heading '
+						. 'instead, e.g. "\n\n== History ==\n\nBody."',
 				],
 				'mode' => [
 					'type' => 'string',
 					'enum' => [ 'append', 'prepend' ],
 					'description' => 'Add content to the existing text instead of replacing it: '
 						. '"append" to the end, "prepend" to the start. Combine with section to '
-						. 'target one section instead of the whole page. No separator is '
-						. 'inserted between old and new text — include your own newlines.',
+						. 'target one section — including every subsection nested under it, so '
+						. '"append" lands after the last of those, not after the section\'s own '
+						. 'prose. No separator is inserted between old and new text — include '
+						. 'your own newlines.',
 				],
 				'removeSubsections' => [
 					'type' => 'boolean',
@@ -113,9 +116,9 @@ final class UpdatePageTool implements Tool, WriteTool {
 		}
 
 		$section = null;
-		if ( array_key_exists( 'section', $arguments ) ) {
+		if ( array_key_exists( 'section', $arguments ) && $arguments['section'] !== null ) {
 			$rawSection = $arguments['section'];
-			if ( $rawSection === 'new' ) {
+			if ( is_string( $rawSection ) && strtolower( $rawSection ) === 'new' ) {
 				return ToolResult::error(
 					'\'new\' is not supported — use mode: \'append\' with content that begins '
 					. 'with the heading instead, e.g. "\n\n== History ==\n\nBody."'
@@ -138,7 +141,7 @@ final class UpdatePageTool implements Tool, WriteTool {
 		}
 
 		$mode = null;
-		if ( array_key_exists( 'mode', $arguments ) ) {
+		if ( array_key_exists( 'mode', $arguments ) && $arguments['mode'] !== null ) {
 			$mode = $arguments['mode'];
 			if ( $mode !== 'append' && $mode !== 'prepend' ) {
 				return ToolResult::error( '"mode" must be "append" or "prepend".' );
@@ -268,6 +271,15 @@ final class UpdatePageTool implements Tool, WriteTool {
 	 * Not applied to mode=append/prepend (which can only add text, never drop
 	 * existing headings) or to section 0 (the lead, which cannot have subsections).
 	 *
+	 * This is a heading COUNT comparison, not identity — renaming, reordering, or
+	 * promoting/demoting heading levels while keeping the same number of deeper
+	 * headings all pass silently, matching the upstream tool this mirrors. It also
+	 * only counts headings a caller could plausibly carry back in plain wikitext:
+	 * a raw <hN> HTML heading or a template-transcluded subsection has no numeric
+	 * section index, so it is invisible to this check on both sides — replacing a
+	 * section that has one of those as its only nested heading is NOT refused, and
+	 * silently drops it, same as calling MediaWiki's own section-edit API would.
+	 *
 	 * @return string|null Error message, or null if the edit is safe to proceed.
 	 */
 	private function checkSubsectionRemoval(
@@ -332,10 +344,10 @@ final class UpdatePageTool implements Tool, WriteTool {
 			return $entry->line;
 		}, $children ) );
 
-		return "Section $section ({$parentEntry->line}) contains $count subsection"
-			. ( $count === 1 ? '' : 's' ) . ": $names. The source supplied would remove them. "
-			. 'Include them in content to keep them, or pass removeSubsections: true to remove '
-			. 'them deliberately.';
+		return "Section $section ({$parentEntry->line}) currently has $count nested subsection"
+			. ( $count === 1 ? '' : 's' ) . ": $names. The content supplied appears to have fewer "
+			. '— MediaWiki removes subsections along with a replaced section. Include them in '
+			. 'content to keep them, or pass removeSubsections: true if dropping them is intended.';
 	}
 
 	/**

@@ -392,5 +392,13 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 		)->toArray();
 
 		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		// A section spans every subsection nested under it, so appending to section 1
+		// lands after Child's body too, not right after Parent's own prose.
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame(
+			"Lead.\n\n== Parent ==\nBody.\n\n=== Child ===\nChild body.\n\nMore.",
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
 	}
 }

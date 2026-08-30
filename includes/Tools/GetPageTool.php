@@ -26,7 +26,9 @@ final class GetPageTool implements Tool {
 	) {
 		$this->titleFactory = $titleFactory;
 		$this->revisionLookup = $revisionLookup;
-		$this->defaultMaxBytes = $defaultMaxBytes;
+		// A misconfigured default above the ceiling would advertise a schema maximum
+		// lower than the truncation callers actually get by default; keep them consistent.
+		$this->defaultMaxBytes = min( $defaultMaxBytes, $maxBytesCeiling );
 		$this->maxBytesCeiling = $maxBytesCeiling;
 	}
 
