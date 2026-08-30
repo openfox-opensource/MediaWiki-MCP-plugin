@@ -107,6 +107,10 @@
 		"McpEditSummarySignature": {
 			"value": "via MCP",
 			"description": "Tag appended to every write tool's edit summary/reason (create-page, update-page, move-page, delete-page, undelete-page) so MCP-originated edits are distinguishable from the same user's manual edits in page history — e.g. a caller-supplied \"Fixed typo\" becomes \"Fixed typo (via MCP)\", and a tool's own default becomes \"Created via MCP\". Set to an empty string to disable the signature entirely (a caller-supplied summary is then used as-is, and each tool's default becomes just the bare verb, e.g. \"Created\")."
+		},
+		"McpResourceFilters": {
+			"value": [ "MCP Resource" ],
+			"description": "Controls which pages resources/list and resources/read expose. Each entry is one of: \"**\" (every readable page, any namespace), \"*\" (every page in a content namespace), \"NamespaceName:*\" (every page in that specific namespace), or any other string (a tag name — pages carrying {{#mcpresource:TagName}} with a matching name). A page qualifies if it matches any entry."
 		}
 	},
 	"manifest_version": 2

@@ -17,6 +17,7 @@ use MediaWikiUnitTestCase;
 use Psr\Log\LoggerInterface;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
+use Wikimedia\Rdbms\IDatabase;
 
 require_once __DIR__ . '/OAuthSessionProviderFixture.php';
 
@@ -26,6 +27,23 @@ require_once __DIR__ . '/OAuthSessionProviderFixture.php';
 class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 	use HandlerTestTrait;
+
+	/**
+	 * WikiPageResourceProvider builds its filter WHERE clause eagerly in its
+	 * constructor (called from McpPostHandler::buildResourceRegistry() on
+	 * every execute()), which needs a few IDatabase methods to return real
+	 * strings — a bare IConnectionProvider mock auto-generates an
+	 * IReadableDatabase stub that doesn't satisfy IDatabase's type hint.
+	 */
+	private function newConnectionProviderMock(): IConnectionProvider {
+		$dbr = $this->createMock( IDatabase::class );
+		$dbr->method( 'tableName' )->willReturn( 'page_props' );
+		$dbr->method( 'makeList' )->willReturn( '' );
+
+		$connectionProvider = $this->createMock( IConnectionProvider::class );
+		$connectionProvider->method( 'getReplicaDatabase' )->willReturn( $dbr );
+		return $connectionProvider;
+	}
 
 	private function newHandler(
 		array $configOverrides = [],
@@ -52,6 +70,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'McpGetPageDefaultMaxBytes' => 20000,
 			'McpGetPageMaxBytesCeiling' => 100000,
 			'McpEditSummarySignature' => 'via MCP',
+			'McpResourceFilters' => [ 'MCP Resource' ],
 		] );
 
 		return new McpPostHandler(
@@ -66,7 +85,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \RepoGroup::class ),
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
 			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
-			$this->createMock( IConnectionProvider::class ),
+			$this->newConnectionProviderMock(),
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
@@ -265,6 +284,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpGetPageDefaultMaxBytes' => 20000,
 				'McpGetPageMaxBytesCeiling' => 100000,
 				'McpEditSummarySignature' => 'via MCP',
+				'McpResourceFilters' => [ 'MCP Resource' ],
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
@@ -273,7 +293,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \RepoGroup::class ),
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
 			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
-			$this->createMock( IConnectionProvider::class ),
+			$this->newConnectionProviderMock(),
 			new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			new RequestAuthenticator(

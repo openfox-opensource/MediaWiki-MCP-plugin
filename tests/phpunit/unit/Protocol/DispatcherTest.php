@@ -7,6 +7,7 @@ namespace MediaWiki\Extension\Mcp\Tests\Unit\Protocol;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Permissions\SimpleAuthority;
@@ -18,6 +19,8 @@ use MediaWikiUnitTestCase;
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ToolsCallMethod
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesListMethod
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesReadMethod
  */
 class DispatcherTest extends MediaWikiUnitTestCase {
 
@@ -26,7 +29,12 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 	}
 
 	private function newDispatcher( ?ToolRegistry $toolRegistry = null ): Dispatcher {
-		return new Dispatcher( $toolRegistry ?? new ToolRegistry(), '2025-06-18', '0.0.0-test' );
+		return new Dispatcher(
+			$toolRegistry ?? new ToolRegistry(),
+			new ResourceRegistry(),
+			'2025-06-18',
+			'0.0.0-test'
+		);
 	}
 
 	public function testMissingJsonrpcKeyThrowsInvalidRequest(): void {
@@ -121,7 +129,7 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 	}
 
 	public function testInitializeEchoesTheNegotiatedProtocolVersion(): void {
-		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26', '0.0.0-test' );
+		$dispatcher = new Dispatcher( new ToolRegistry(), new ResourceRegistry(), '2025-03-26', '0.0.0-test' );
 		$result = $dispatcher->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
 			$this->newAuthority()
@@ -130,7 +138,7 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 	}
 
 	public function testInitializeReportsTheServerVersionItWasConstructedWith(): void {
-		$dispatcher = new Dispatcher( new ToolRegistry(), '2025-03-26', '9.9.9-injected' );
+		$dispatcher = new Dispatcher( new ToolRegistry(), new ResourceRegistry(), '2025-03-26', '9.9.9-injected' );
 		$result = $dispatcher->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
 			$this->newAuthority()
@@ -165,6 +173,23 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 				'id' => 1,
 				'params' => [ 'name' => 'no-such-tool' ],
 			],
+			$this->newAuthority()
+		);
+	}
+
+	public function testResourcesListRoutesToResourcesListMethod(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'resources/list', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertSame( [ 'resources' => [] ], $result['result'] );
+	}
+
+	public function testResourcesReadUnknownUriThrowsInvalidParams(): void {
+		$this->expectException( RpcException::class );
+		$this->expectExceptionCode( ErrorCode::INVALID_PARAMS );
+		$this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'resources/read', 'id' => 1, 'params' => [ 'uri' => 'page://Nope' ] ],
 			$this->newAuthority()
 		);
 	}

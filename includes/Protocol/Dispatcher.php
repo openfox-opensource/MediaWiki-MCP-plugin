@@ -5,8 +5,11 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Protocol;
 
 use MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesListMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesReadMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsCallMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod;
+use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Permissions\Authority;
 
@@ -18,15 +21,18 @@ use MediaWiki\Permissions\Authority;
 final class Dispatcher {
 
 	private ToolRegistry $toolRegistry;
+	private ResourceRegistry $resourceRegistry;
 	private string $negotiatedProtocolVersion;
 	private string $serverVersion;
 
 	public function __construct(
 		ToolRegistry $toolRegistry,
+		ResourceRegistry $resourceRegistry,
 		string $negotiatedProtocolVersion,
 		string $serverVersion
 	) {
 		$this->toolRegistry = $toolRegistry;
+		$this->resourceRegistry = $resourceRegistry;
 		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
 		$this->serverVersion = $serverVersion;
 	}
@@ -95,6 +101,10 @@ final class Dispatcher {
 				return ( new ToolsListMethod( $this->toolRegistry ) )->handle( $params, $authority );
 			case 'tools/call':
 				return ( new ToolsCallMethod( $this->toolRegistry ) )->handle( $params, $authority );
+			case 'resources/list':
+				return ( new ResourcesListMethod( $this->resourceRegistry ) )->handle( $params, $authority );
+			case 'resources/read':
+				return ( new ResourcesReadMethod( $this->resourceRegistry ) )->handle( $params, $authority );
 			default:
 				throw new RpcException( ErrorCode::METHOD_NOT_FOUND, "Method not found: $method" );
 		}

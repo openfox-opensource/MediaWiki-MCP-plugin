@@ -12,6 +12,8 @@ use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
+use MediaWiki\Extension\Mcp\Resources\WikiPageResourceProvider;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
@@ -270,7 +272,12 @@ final class McpPostHandler extends Handler {
 		$authority = $outcome->getAuthority();
 
 		try {
-			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion, $this->serverVersion );
+			$dispatcher = new Dispatcher(
+				$this->buildToolRegistry(),
+				$this->buildResourceRegistry(),
+				$protocolVersion,
+				$this->serverVersion
+			);
 			$result = $dispatcher->dispatch( $decoded, $authority );
 		} catch ( RpcException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
@@ -484,6 +491,19 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
+		return $registry;
+	}
+
+	private function buildResourceRegistry(): ResourceRegistry {
+		$registry = new ResourceRegistry();
+		$registry->register( new WikiPageResourceProvider(
+			$this->titleFactory,
+			$this->revisionLookup,
+			$this->connectionProvider,
+			$this->namespaceInfo,
+			(array)$this->config->get( 'McpResourceFilters' ),
+			(int)$this->config->get( 'McpGetPageDefaultMaxBytes' )
+		) );
 		return $registry;
 	}
 }
