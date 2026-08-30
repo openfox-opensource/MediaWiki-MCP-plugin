@@ -103,7 +103,7 @@ final class WikiPageResourceProvider implements ResourceProvider {
 			if ( $rows === [] ) {
 				break;
 			}
-			foreach ( $rows as $row ) {
+			foreach ( $rows as $index => $row ) {
 				$examined++;
 				$cursor = (int)$row->page_id;
 				$title = $this->titleFactory->makeTitle( (int)$row->page_namespace, $row->page_title );
@@ -113,6 +113,14 @@ final class WikiPageResourceProvider implements ResourceProvider {
 						'name' => $title->getPrefixedText(),
 						'mimeType' => 'text/x-wiki',
 					];
+					if ( count( $items ) >= $limit ) {
+						// More rows exist either because this batch's own lookahead
+						// row already confirmed rows past the batch, or because the
+						// batch itself still has unconsumed rows after the one that
+						// just filled the page.
+						$moreRowsExist = $moreRowsExist || ( $index < count( $rows ) - 1 );
+						break 2;
+					}
 				}
 			}
 		} while ( count( $items ) < $limit && $moreRowsExist && $examined < $scanCap );

@@ -5,6 +5,8 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Resources;
 
 use MediaWiki\Extension\Mcp\Resources\WikiPageResourceProvider;
+use MediaWiki\Page\PageIdentity;
+use MediaWiki\Permissions\Authority;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\User\UserIdentityValue;
 use MediaWikiIntegrationTestCase;
@@ -129,5 +131,46 @@ class WikiPageResourceProviderTest extends MediaWikiIntegrationTestCase {
 
 		$secondPage = $provider->list( 2, (int)$firstPage['nextCursor'], $this->newAuthority() );
 		$this->assertGreaterThanOrEqual( 1, count( $secondPage['resources'] ) );
+	}
+
+	/**
+	 * Regression test: list() must never return more than $limit items, even
+	 * when an unreadable page early in the scan forces a second batch fetch.
+	 * Repro shape: four pages ordered by page_id, P1 unreadable, P2-P4
+	 * readable, limit=2. The first internal batch (limit+1=3 rows) sees
+	 * [P1, P2, P3], pops the lookahead row P3, and processes [P1, P2]: P1 is
+	 * filtered out, leaving only P2 — one short of the limit, so the scan
+	 * continues into a second batch ([P3, P4]). Without a per-item cap that
+	 * breaks the instant the limit is reached, that second batch's entire
+	 * contents get appended, yielding 3 items instead of 2.
+	 */
+	public function testListStopsExactlyAtLimitEvenWhenABatchSpansAnUnreadablePage(): void {
+		$prefix = 'PagingCapTest-' . __FUNCTION__;
+		$p1 = $this->insertPage( "{$prefix}P1", 'x' );
+		$p2 = $this->insertPage( "{$prefix}P2", 'x' );
+		$p3 = $this->insertPage( "{$prefix}P3", 'x' );
+		$this->insertPage( "{$prefix}P4", 'x' );
+
+		$blockedId = $p1['id'];
+		$authority = $this->createMock( Authority::class );
+		$authority->method( 'definitelyCan' )->willReturnCallback(
+			static function ( string $action, PageIdentity $target ) use ( $blockedId ): bool {
+				return $action === 'read' && $target->getId() !== $blockedId;
+			}
+		);
+
+		$provider = $this->newProvider( [ '**' ] );
+		// Cursor starts right before P1 so the scan is confined to this
+		// test's own four pages, regardless of what else exists on the wiki.
+		$page = $provider->list( 2, $blockedId - 1, $authority );
+
+		$this->assertCount( 2, $page['resources'] );
+		$this->assertSame(
+			[
+				'page://' . $p2['title']->getPrefixedDBkey(),
+				'page://' . $p3['title']->getPrefixedDBkey(),
+			],
+			array_column( $page['resources'], 'uri' )
+		);
 	}
 }
