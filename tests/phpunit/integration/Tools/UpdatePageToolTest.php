@@ -4,6 +4,7 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\UpdatePageTool;
 use MediaWiki\Extension\Mcp\Tools\WriteTool;
 use MediaWiki\Permissions\SimpleAuthority;
@@ -20,7 +21,8 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 		return new UpdatePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
 			$this->getServiceContainer()->getWikiPageFactory(),
-			$this->getServiceContainer()->getParserFactory()
+			$this->getServiceContainer()->getParserFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 	}
 

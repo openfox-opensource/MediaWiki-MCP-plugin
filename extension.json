@@ -1,6 +1,6 @@
 {
 	"name": "Mcp",
-	"version": "0.7.6",
+	"version": "0.7.7",
 	"author": [
 		"EvoGamer"
 	],
@@ -50,7 +50,8 @@
 				"ConnectionProvider",
 				"MainObjectStash",
 				"WikiPageFactory",
-				"Mcp.RequestAuthenticator"
+				"Mcp.RequestAuthenticator",
+				"TitleMatcher"
 			]
 		},
 		{
@@ -102,6 +103,10 @@
 		"McpGetPageMaxBytesCeiling": {
 			"value": 100000,
 			"description": "Hard ceiling on get-page's maxBytes override — a caller cannot request more than this in a single call, regardless of McpGetPageDefaultMaxBytes."
+		},
+		"McpEditSummarySignature": {
+			"value": "via MCP",
+			"description": "Tag appended to every write tool's edit summary/reason (create-page, update-page, move-page, delete-page, undelete-page) so MCP-originated edits are distinguishable from the same user's manual edits in page history — e.g. a caller-supplied \"Fixed typo\" becomes \"Fixed typo (via MCP)\", and a tool's own default becomes \"Created via MCP\". Set to an empty string to disable the signature entirely (a caller-supplied summary is then used as-is, and each tool's default becomes just the bare verb, e.g. \"Created\")."
 		}
 	},
 	"manifest_version": 2

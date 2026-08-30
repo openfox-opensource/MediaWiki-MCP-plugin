@@ -13,10 +13,16 @@ final class DeletePageTool implements Tool, WriteTool {
 
 	private TitleFactory $titleFactory;
 	private DeletePageFactory $deletePageFactory;
+	private EditSummarySignature $editSummarySignature;
 
-	public function __construct( TitleFactory $titleFactory, DeletePageFactory $deletePageFactory ) {
+	public function __construct(
+		TitleFactory $titleFactory,
+		DeletePageFactory $deletePageFactory,
+		EditSummarySignature $editSummarySignature
+	) {
 		$this->titleFactory = $titleFactory;
 		$this->deletePageFactory = $deletePageFactory;
+		$this->editSummarySignature = $editSummarySignature;
 	}
 
 	public function getName(): string {
@@ -40,7 +46,7 @@ final class DeletePageTool implements Tool, WriteTool {
 				'reason' => [
 					'type' => 'string',
 					'description' => 'Deletion reason, recorded in the deletion log. '
-						. 'Defaults to "Deleted via MCP" if omitted.',
+						. $this->editSummarySignature->describeDefault( 'Deleted' ),
 				],
 			],
 			'required' => [ 'title' ],
@@ -64,8 +70,8 @@ final class DeletePageTool implements Tool, WriteTool {
 
 		$reason = $arguments['reason'] ?? null;
 		$reasonText = is_string( $reason ) && $reason !== ''
-			? $reason . ' (via MCP)'
-			: 'Deleted via MCP';
+			? $this->editSummarySignature->append( $reason )
+			: $this->editSummarySignature->defaultFor( 'Deleted' );
 
 		// DeletePageFactory::newDeletePage() requires a ProperPageIdentity, not the
 		// plain PageIdentity that Title implements — Title::toPageIdentity() is

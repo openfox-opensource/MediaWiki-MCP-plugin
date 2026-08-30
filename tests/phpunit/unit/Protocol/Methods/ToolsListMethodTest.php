@@ -7,6 +7,7 @@ namespace MediaWiki\Extension\Mcp\Tests\Unit\Protocol\Methods;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetLinksHereTool;
 use MediaWiki\Extension\Mcp\Tools\GetPageHistoryTool;
@@ -39,7 +40,10 @@ class ToolsListMethodTest extends MediaWikiUnitTestCase {
 			20000,
 			100000
 		) );
-		$registry->register( new SearchPageTool( $this->createMock( \SearchEngineFactory::class ) ) );
+		$registry->register( new SearchPageTool(
+			$this->createMock( \SearchEngineFactory::class ),
+			$this->createMock( \MediaWiki\Search\TitleMatcher::class )
+		) );
 		$registry->register( new SearchPageByPrefixTool( $this->createMock( \SearchEngineFactory::class ) ) );
 		$registry->register( new GetPageHistoryTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
@@ -53,14 +57,17 @@ class ToolsListMethodTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			$this->createMock( \Wikimedia\Rdbms\IConnectionProvider::class )
 		) );
+		$editSummarySignature = new EditSummarySignature( 'via MCP' );
 		$registry->register( new CreatePageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
-			$this->createMock( \MediaWiki\Page\WikiPageFactory::class )
+			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
+			$editSummarySignature
 		) );
 		$registry->register( new UpdatePageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
-			$this->createMock( \MediaWiki\Parser\ParserFactory::class )
+			$this->createMock( \MediaWiki\Parser\ParserFactory::class ),
+			$editSummarySignature
 		) );
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool(
@@ -81,7 +88,8 @@ class ToolsListMethodTest extends MediaWikiUnitTestCase {
 		) );
 		$registry->register( new MovePageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
-			$this->createMock( \MediaWiki\Page\MovePageFactory::class )
+			$this->createMock( \MediaWiki\Page\MovePageFactory::class ),
+			$editSummarySignature
 		) );
 		$registry->register( new ComparePagesTool(
 			$this->createMock( \MediaWiki\Revision\RevisionLookup::class ),

@@ -12,10 +12,16 @@ final class MovePageTool implements Tool, WriteTool {
 
 	private TitleFactory $titleFactory;
 	private MovePageFactory $movePageFactory;
+	private EditSummarySignature $editSummarySignature;
 
-	public function __construct( TitleFactory $titleFactory, MovePageFactory $movePageFactory ) {
+	public function __construct(
+		TitleFactory $titleFactory,
+		MovePageFactory $movePageFactory,
+		EditSummarySignature $editSummarySignature
+	) {
 		$this->titleFactory = $titleFactory;
 		$this->movePageFactory = $movePageFactory;
+		$this->editSummarySignature = $editSummarySignature;
 	}
 
 	public function getName(): string {
@@ -41,8 +47,8 @@ final class MovePageTool implements Tool, WriteTool {
 				],
 				'reason' => [
 					'type' => 'string',
-					'description' => 'Move reason, recorded in the move log. Defaults to '
-						. '"Moved via MCP" if omitted.',
+					'description' => 'Move reason, recorded in the move log. '
+						. $this->editSummarySignature->describeDefault( 'Moved' ),
 				],
 				'noRedirect' => [
 					'type' => 'boolean',
@@ -88,8 +94,8 @@ final class MovePageTool implements Tool, WriteTool {
 
 		$reason = $arguments['reason'] ?? null;
 		$reasonText = is_string( $reason ) && $reason !== ''
-			? $reason . ' (via MCP)'
-			: 'Moved via MCP';
+			? $this->editSummarySignature->append( $reason )
+			: $this->editSummarySignature->defaultFor( 'Moved' );
 
 		$movePage = $this->movePageFactory->newMovePage( $fromTitle, $toTitle );
 		$status = $movePage->moveIfAllowed( $authority, $reasonText, !$noRedirect );

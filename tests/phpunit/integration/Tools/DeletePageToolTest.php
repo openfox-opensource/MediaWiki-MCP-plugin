@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IDBAccessObject;
@@ -18,7 +19,8 @@ class DeletePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): DeletePageTool {
 		return new DeletePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getDeletePageFactory()
+			$this->getServiceContainer()->getDeletePageFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 	}
 

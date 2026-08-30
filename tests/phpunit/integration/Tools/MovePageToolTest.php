@@ -4,6 +4,7 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\MovePageTool;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWikiIntegrationTestCase;
@@ -17,7 +18,8 @@ class MovePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): MovePageTool {
 		return new MovePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getMovePageFactory()
+			$this->getServiceContainer()->getMovePageFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 	}
 

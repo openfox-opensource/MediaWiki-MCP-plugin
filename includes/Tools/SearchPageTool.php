@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tools;
 
 use MediaWiki\Permissions\Authority;
+use MediaWiki\Search\TitleMatcher;
 use SearchEngineFactory;
 
 final class SearchPageTool implements Tool {
@@ -13,9 +14,11 @@ final class SearchPageTool implements Tool {
 	private const MAX_LIMIT = 50;
 
 	private SearchEngineFactory $searchEngineFactory;
+	private TitleMatcher $titleMatcher;
 
-	public function __construct( SearchEngineFactory $searchEngineFactory ) {
+	public function __construct( SearchEngineFactory $searchEngineFactory, TitleMatcher $titleMatcher ) {
 		$this->searchEngineFactory = $searchEngineFactory;
+		$this->titleMatcher = $titleMatcher;
 	}
 
 	public function getName(): string {
@@ -23,7 +26,10 @@ final class SearchPageTool implements Tool {
 	}
 
 	public function getDescription(): string {
-		return 'Full-text search across the wiki. Returns matching page titles with snippets.';
+		return 'Full-text search across the wiki. Returns matching page titles with snippets. '
+			. "On the first page of results (offset 0), a page whose title exactly or nearly "
+			. 'matches the query — e.g. differing only in case or punctuation — is listed first, '
+			. 'even if full-text ranking would place it lower or miss it entirely.';
 	}
 
 	public function getInputSchema(): array {
@@ -77,25 +83,46 @@ final class SearchPageTool implements Tool {
 		// searchText() can return a result set, null, or (on backend
 		// failure) a Status object — guard duck-typed rather than assuming
 		// an exact class, since the precise return type varies by search
-		// backend and MediaWiki version.
-		if ( !is_object( $matches ) || !method_exists( $matches, 'numRows' ) ) {
-			return ToolResult::error( 'Search is currently unavailable.' );
-		}
-		if ( $matches->numRows() === 0 ) {
-			return ToolResult::text( "No results for \"$query\"." );
-		}
+		// backend and MediaWiki version. A wiki with no full-text search
+		// backend configured (e.g. SQLite without the FTS3 module) always
+		// hits this branch — the near-match lookup below is independent of
+		// it and still works, so this is a degraded result, not a hard
+		// failure, unless near-match comes up empty too.
+		$textSearchAvailable = is_object( $matches ) && method_exists( $matches, 'numRows' );
 
 		$lines = [];
-		foreach ( $matches as $match ) {
-			$title = $match->getTitle();
-			if ( $title === null || !$authority->definitelyCan( 'read', $title ) ) {
-				continue;
+		// Only on the first page: a near/exact title match reappearing at
+		// the top of every subsequent page would be confusing, and
+		// TitleMatcher::getNearMatch() returns at most one title anyway.
+		$nearMatchPrefixedText = null;
+		if ( $offset === 0 ) {
+			$nearMatchTitle = $this->titleMatcher->getNearMatch( $query );
+			if ( $nearMatchTitle !== null && $authority->definitelyCan( 'read', $nearMatchTitle ) ) {
+				$nearMatchPrefixedText = $nearMatchTitle->getPrefixedText();
+				$lines[] = $nearMatchPrefixedText . ' — page title matches the query';
 			}
-			// getTextSnippet() returns HTML (highlight markup plus entities
-			// like &#039;); strip the tags, then decode the entities so
-			// e.g. an apostrophe doesn't come back as literal "&#039;".
-			$snippet = trim( html_entity_decode( strip_tags( $match->getTextSnippet() ), ENT_QUOTES | ENT_HTML5 ) );
-			$lines[] = $title->getPrefixedText() . ( $snippet !== '' ? " — $snippet" : '' );
+		}
+
+		if ( $textSearchAvailable ) {
+			foreach ( $matches as $match ) {
+				$title = $match->getTitle();
+				if ( $title === null || !$authority->definitelyCan( 'read', $title ) ) {
+					continue;
+				}
+				if ( $title->getPrefixedText() === $nearMatchPrefixedText ) {
+					// Already listed above.
+					continue;
+				}
+				// getTextSnippet() returns HTML (highlight markup plus entities
+				// like &#039;); strip the tags, then decode the entities so
+				// e.g. an apostrophe doesn't come back as literal "&#039;".
+				$snippet = trim(
+					html_entity_decode( strip_tags( $match->getTextSnippet() ), ENT_QUOTES | ENT_HTML5 )
+				);
+				$lines[] = $title->getPrefixedText() . ( $snippet !== '' ? " — $snippet" : '' );
+			}
+		} elseif ( $lines === [] ) {
+			return ToolResult::error( 'Search is currently unavailable.' );
 		}
 
 		if ( $lines === [] ) {

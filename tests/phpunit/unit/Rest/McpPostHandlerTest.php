@@ -51,6 +51,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'McpVerboseErrors' => false,
 			'McpGetPageDefaultMaxBytes' => 20000,
 			'McpGetPageMaxBytesCeiling' => 100000,
+			'McpEditSummarySignature' => 'via MCP',
 		] );
 
 		return new McpPostHandler(
@@ -69,6 +70,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$cache ?? new HashBagOStuff(),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
+			$this->createMock( \MediaWiki\Search\TitleMatcher::class ),
 			$logger,
 			$oauthExtensionLoaded,
 			$serverVersion
@@ -262,6 +264,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpVerboseErrors' => false,
 				'McpGetPageDefaultMaxBytes' => 20000,
 				'McpGetPageMaxBytesCeiling' => 100000,
+				'McpEditSummarySignature' => 'via MCP',
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
@@ -277,6 +280,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
+			$this->createMock( \MediaWiki\Search\TitleMatcher::class ),
 			$logger,
 			false,
 			'0.0.0-test'
@@ -321,6 +325,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpVerboseErrors' => false,
 				'McpGetPageDefaultMaxBytes' => 20000,
 				'McpGetPageMaxBytesCeiling' => 100000,
+				'McpEditSummarySignature' => 'via MCP',
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
@@ -336,6 +341,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
 				$this->createMock( UserFactory::class )
 			),
+			$this->createMock( \MediaWiki\Search\TitleMatcher::class ),
 			$logger,
 			false,
 			'0.0.0-test'
@@ -890,6 +896,40 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame( '7.8.9', $body['result']['serverInfo']['version'] );
+	}
+
+	public function testEditSummarySignatureConfigFlowsThroughToWriteToolSchemas(): void {
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'tools/list', 'id' => 1 ] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0, 'McpEditSummarySignature' => 'via Claude' ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] ),
+			$this->newSessionFromIp( '10.0.5.4' )
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$byName = [];
+		foreach ( $body['result']['tools'] as $tool ) {
+			$byName[$tool['name']] = $tool;
+		}
+
+		$this->assertStringContainsString(
+			'Defaults to "Created via Claude" if omitted.',
+			$byName['create-page']['inputSchema']['properties']['summary']['description']
+		);
+		$this->assertStringContainsString(
+			'Defaults to "Deleted via Claude" if omitted.',
+			$byName['delete-page']['inputSchema']['properties']['reason']['description']
+		);
 	}
 
 	public function testToolsListReturnsExactlyTwentyFourTools(): void {

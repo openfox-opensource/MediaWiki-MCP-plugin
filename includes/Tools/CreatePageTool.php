@@ -15,10 +15,16 @@ final class CreatePageTool implements Tool, WriteTool {
 
 	private TitleFactory $titleFactory;
 	private WikiPageFactory $wikiPageFactory;
+	private EditSummarySignature $editSummarySignature;
 
-	public function __construct( TitleFactory $titleFactory, WikiPageFactory $wikiPageFactory ) {
+	public function __construct(
+		TitleFactory $titleFactory,
+		WikiPageFactory $wikiPageFactory,
+		EditSummarySignature $editSummarySignature
+	) {
 		$this->titleFactory = $titleFactory;
 		$this->wikiPageFactory = $wikiPageFactory;
+		$this->editSummarySignature = $editSummarySignature;
 	}
 
 	public function getName(): string {
@@ -45,7 +51,8 @@ final class CreatePageTool implements Tool, WriteTool {
 				],
 				'summary' => [
 					'type' => 'string',
-					'description' => 'Edit summary. Defaults to "Created via MCP" if omitted.',
+					'description' => 'Edit summary. '
+						. $this->editSummarySignature->describeDefault( 'Created' ),
 				],
 			],
 			'required' => [ 'title', 'content' ],
@@ -78,8 +85,8 @@ final class CreatePageTool implements Tool, WriteTool {
 
 		$summary = $arguments['summary'] ?? null;
 		$summaryText = is_string( $summary ) && $summary !== ''
-			? $summary . ' (via MCP)'
-			: 'Created via MCP';
+			? $this->editSummarySignature->append( $summary )
+			: $this->editSummarySignature->defaultFor( 'Created' );
 
 		$updater = $this->wikiPageFactory->newFromTitle( $title )->newPageUpdater( $authority );
 		$updater->setContent( SlotRecord::MAIN, new WikitextContent( $content ) );

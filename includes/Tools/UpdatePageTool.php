@@ -22,15 +22,18 @@ final class UpdatePageTool implements Tool, WriteTool {
 	private TitleFactory $titleFactory;
 	private WikiPageFactory $wikiPageFactory;
 	private ParserFactory $parserFactory;
+	private EditSummarySignature $editSummarySignature;
 
 	public function __construct(
 		TitleFactory $titleFactory,
 		WikiPageFactory $wikiPageFactory,
-		ParserFactory $parserFactory
+		ParserFactory $parserFactory,
+		EditSummarySignature $editSummarySignature
 	) {
 		$this->titleFactory = $titleFactory;
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->parserFactory = $parserFactory;
+		$this->editSummarySignature = $editSummarySignature;
 	}
 
 	public function getName(): string {
@@ -63,7 +66,8 @@ final class UpdatePageTool implements Tool, WriteTool {
 				],
 				'summary' => [
 					'type' => 'string',
-					'description' => 'Edit summary. Defaults to "Updated via MCP" if omitted.',
+					'description' => 'Edit summary. '
+						. $this->editSummarySignature->describeDefault( 'Updated' ),
 				],
 				'baseRevisionId' => [
 					'type' => 'integer',
@@ -189,8 +193,8 @@ final class UpdatePageTool implements Tool, WriteTool {
 
 		$summary = $arguments['summary'] ?? null;
 		$summaryText = is_string( $summary ) && $summary !== ''
-			? $summary . ' (via MCP)'
-			: 'Updated via MCP';
+			? $this->editSummarySignature->append( $summary )
+			: $this->editSummarySignature->defaultFor( 'Updated' );
 
 		if ( $section === null && $mode === null ) {
 			$newContent = new WikitextContent( $content );

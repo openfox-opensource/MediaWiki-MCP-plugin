@@ -583,26 +583,51 @@ the full plan.
       clear, well-formed error either way), but worth knowing before
       trusting the item below as fully checked from an anonymous probe
       alone.
-- [ ] `delete-page` against a real disposable test page deletes it, then
+- [x] `delete-page` against a real disposable test page deletes it, then
       `undelete-page` restores it — confirm the page and its history are
       genuinely gone and genuinely restored, not just API-success
-      responses. **Blocked**: needs a real OAuth session (Route B's bearer
-      token is dead on this wiki per the Phase 3 finding above); the
-      2026-08-30 session's only available MediaWiki MCP tools were a
-      *different* server hitting the wiki's standard Action API, not this
-      extension's `/rest.php/mcp/v0` — using them would prove nothing
-      about this codebase. Needs the TIU_Wiki connector (or an equivalent
-      authenticated session) reconnected.
-- [ ] Confirm every new write-tool edit summary/reason carries
+      responses. **Confirmed live 2026-08-30**, via the reconnected
+      TIU_Wiki connector (authenticated, real OAuth session): `undelete-
+      page` restored all four revisions (1113–1116) of a scratch page with
+      history intact after `delete-page` removed it. Scratch page and its
+      `MCP Move Test` subpage both cleaned up afterward via `delete-page`
+      itself — the first Phase 3/4.5 verification session that didn't
+      leave scratch content for manual cleanup.
+- [x] `update-page`'s new `section`/`mode`/`removeSubsections` — not on
+      the original checklist, but blocked alongside the items above and
+      now confirmed live 2026-08-30 through the same authenticated
+      session, on a fresh scratch page with real sections/subsections:
+  - [x] The exact coercion trap flagged during schema review — a JSON-RPC
+        client serializing `section` as the *string* `"4"` rather than an
+        integer — is accepted and edits the right section (confirmed
+        against ProfessionalWiki's Docker server rejecting the identical
+        string 100% of the time against its `anyOf: [integer, "new"]`
+        schema; this server's plain-integer-with-numeric-string-tolerance
+        design, from the 428fee6 review fix, is the reason it doesn't).
+  - [x] `mode: "append"` lands correctly.
+  - [x] `removeSubsections`'s guard fires correctly and its error message
+        names the at-risk subsections by title (e.g. "Section 1 (Alpha)
+        currently has 2 nested subsections: Alpha One, Alpha Two...");
+        passing the flag then completes the edit as intended, confirmed
+        via diff.
+  - [x] **Real-world payoff, not just a synthetic test**: used `section`
+        to fix the stray-blank-line-at-a-section-boundary issue on the
+        live 28625-byte `Timeline` page (the same page that motivated
+        `maxBytes` in the first place) by replacing just section 2 — a
+        5KB call instead of resending all 28KB. Result hashes
+        byte-identical to the intended target. `Timeline` went from
+        completely uneditable before this release to routinely editable
+        in one call.
+- [x] Confirm every new write-tool edit summary/reason carries
       "(via MCP)" when a custom one is supplied, exactly as designed in
-      Phase 4 — not just the defaults. **Blocked**, same reason as above.
-- [ ] Confirm calling any of `upload-file`, `upload-file-from-url`,
+      Phase 4 — not just the defaults. **Confirmed live 2026-08-30**
+      (manual check). Follow-up: making the signature configurable — see
+      the new item below.
+- [x] Confirm calling any of `upload-file`, `upload-file-from-url`,
       `update-file`, `update-file-from-url` returns a clear
       not-implemented error rather than a silent failure or crash.
-      **Partially confirmed** (anonymous call returns a clean
-      "requires authentication" error, not a crash or silent failure —
-      see the bonus finding above); the actual "Not implemented yet…" text
-      still needs an authenticated call to observe, same blocker as above.
+      **Confirmed live 2026-08-30**, both anonymous (auth-required) and
+      authenticated (the real "Not implemented yet…" text).
 - [x] **Two bugs surfaced by live testing over the actual MCP connector**
       (not caught by curl, since neither is visible from a raw JSON-RPC
       call in isolation) — **found and fixed 2026-08-30**:
@@ -643,9 +668,11 @@ the full plan.
         only two that fetch an arbitrary caller-supplied URL rather than
         only ever touching the configured wiki). New coverage:
         `McpPostHandlerTest::testToolsListAnnotatesEveryToolWithReadOnlyAndOpenWorldHints`.
-      Both fixed on `super`, not yet redeployed to the live host as of
-      this writing — redeploy alongside the still-blocked authenticated
-      items above rather than as a separate round-trip.
+      Both fixed on `super`, tagged 0.7.6, and deployed live 2026-08-30
+      (no schema/route changes, so `maintenance/update.php` wasn't needed
+      this time) — confirmed via curl: `initialize` reports
+      `serverInfo.version: "0.7.6"`, and `tools/list` carries the
+      documented annotations on all 24 tools.
 - [x] **Root-caused, 2026-08-30: why authentication looked stale
       immediately after this deploy.** Not transitory, and not an auth
       bug — the already-connected MCP client (TIU_Wiki) had cached the
@@ -668,7 +695,56 @@ the full plan.
       start a fresh session with) any MCP client after deploying a
       change that adds/removes/renames a tool** — added as a step below
       and should be treated as a standing part of every future deploy,
-      not just this one.
+      not just this one. A second, independent live-testing session
+      hit the same friction after the 0.7.6 deploy and re-proposed
+      `listChanged: true` — asked directly whether that would at least
+      let a client *pull* a fresh list without a full reconnect: no,
+      confirmed — `listChanged` only ever governs whether the server
+      pushes a notification; it doesn't gate or trigger a client's own
+      `tools/list` calls, which are unauthenticated, ordinary requests a
+      client can make at any time regardless of this flag's value. The
+      reconnect requirement stays a client-side (TIU_Wiki) concern, not
+      something this server's capabilities object can influence either
+      way. Decision unchanged: stays `false`.
+- [x] **`$wgMcpEditSummarySignature`, requested 2026-08-30 after live
+      verification confirmed the existing hardcoded "(via MCP)" tag
+      works** — makes the tag operator-configurable (e.g. `"via
+      Claude"`) or disable-able entirely (empty string), rather than
+      hardcoded per tool. New `includes/Tools/EditSummarySignature.php`
+      value object (`append()`/`defaultFor()`/`describeDefault()`),
+      injected into all five write tools (`create-page`, `update-page`,
+      `move-page`, `delete-page`, `undelete-page`) from a single
+      `McpPostHandler`-resolved instance; each tool's schema description
+      for its summary/reason parameter now reflects the configured
+      signature too, not just its runtime behavior. New coverage:
+      `EditSummarySignatureTest` (unit) and
+      `McpPostHandlerTest::testEditSummarySignatureConfigFlowsThroughToWriteToolSchemas`.
+- [x] **`search-page` near-title-match, scoped and implemented 2026-08-30**
+      (was logged as an optional idea, then scoped same-session): on the
+      first page of results (`offset === 0`), `search-page` now also
+      checks `MediaWiki\Search\TitleMatcher::getNearMatch()` (the same
+      mechanism behind `srwhat=nearmatch` and the wiki's own search-box
+      "go" behaviour) and lists that page first if the caller can read
+      it, deduplicated against the full-text results below it. Bonus fix
+      found while implementing: the tool previously returned a hard
+      "Search is currently unavailable" error whenever the full-text
+      backend was unavailable (e.g. SQLite without an FTS-backed
+      `searchindex` table) even when a near-match existed — near-match is
+      independent of the full-text backend, so it's no longer gated on it
+      being up; the error is now reserved for when *neither* mechanism
+      finds anything. Required adding `TitleMatcher` to the `/mcp/v0`
+      route's injected `services` in `extension.json` (no schema/DB
+      change, so no `maintenance/update.php` needed for this one either).
+      New coverage: `tests/phpunit/integration/Tools/SearchPageToolTest.php`
+      (previously had zero dedicated test coverage of any kind) —
+      including a discovered environment quirk worth remembering:
+      SQLite reporting the FTS3 *module* as compiled in
+      (`getFulltextSearchModule()`) is not the same as this test DB's
+      `searchindex` table actually being FTS-backed
+      (`SearchSqlite::fulltextSearchSupported()` checks the table's own
+      schema) — the dev sandbox here has the former but not the latter,
+      so full-text-dependent test assertions must probe `searchText()`
+      directly rather than infer availability from the module name.
 - [ ] Once all of the above pass, tag **0.8.0** (combined with Phase 4's
       still-outstanding live-verification items above).
 

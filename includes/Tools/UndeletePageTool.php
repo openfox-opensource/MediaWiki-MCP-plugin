@@ -14,10 +14,16 @@ final class UndeletePageTool implements Tool, WriteTool {
 
 	private TitleFactory $titleFactory;
 	private UndeletePageFactory $undeletePageFactory;
+	private EditSummarySignature $editSummarySignature;
 
-	public function __construct( TitleFactory $titleFactory, UndeletePageFactory $undeletePageFactory ) {
+	public function __construct(
+		TitleFactory $titleFactory,
+		UndeletePageFactory $undeletePageFactory,
+		EditSummarySignature $editSummarySignature
+	) {
 		$this->titleFactory = $titleFactory;
 		$this->undeletePageFactory = $undeletePageFactory;
+		$this->editSummarySignature = $editSummarySignature;
 	}
 
 	public function getName(): string {
@@ -41,7 +47,7 @@ final class UndeletePageTool implements Tool, WriteTool {
 				'reason' => [
 					'type' => 'string',
 					'description' => 'Restoration reason, recorded in the deletion log. '
-						. 'Defaults to "Restored via MCP" if omitted.',
+						. $this->editSummarySignature->describeDefault( 'Restored' ),
 				],
 			],
 			'required' => [ 'title' ],
@@ -76,8 +82,8 @@ final class UndeletePageTool implements Tool, WriteTool {
 
 		$reason = $arguments['reason'] ?? null;
 		$reasonText = is_string( $reason ) && $reason !== ''
-			? $reason . ' (via MCP)'
-			: 'Restored via MCP';
+			? $this->editSummarySignature->append( $reason )
+			: $this->editSummarySignature->defaultFor( 'Restored' );
 
 		// UndeletePageFactory::newUndeletePage() requires a ProperPageIdentity, not the
 		// plain PageIdentity that Title implements — Title::toPageIdentity() is core's

@@ -15,6 +15,7 @@ use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\GetCategoryMembersTool;
 use MediaWiki\Extension\Mcp\Tools\GetFileDataTool;
 use MediaWiki\Extension\Mcp\Tools\GetFileTool;
@@ -49,6 +50,7 @@ use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestInterface;
 use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Search\TitleMatcher;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
 use Psr\Log\LoggerInterface;
@@ -84,6 +86,7 @@ final class McpPostHandler extends Handler {
 	private BagOStuff $rateLimitCache;
 	private WikiPageFactory $wikiPageFactory;
 	private RequestAuthenticator $requestAuthenticator;
+	private TitleMatcher $titleMatcher;
 	private LoggerInterface $logger;
 	private bool $oauthExtensionLoaded;
 	private string $serverVersion;
@@ -104,6 +107,7 @@ final class McpPostHandler extends Handler {
 		BagOStuff $rateLimitCache,
 		WikiPageFactory $wikiPageFactory,
 		RequestAuthenticator $requestAuthenticator,
+		TitleMatcher $titleMatcher,
 		?LoggerInterface $logger = null,
 		?bool $oauthExtensionLoaded = null,
 		?string $serverVersion = null
@@ -123,6 +127,7 @@ final class McpPostHandler extends Handler {
 		$this->rateLimitCache = $rateLimitCache;
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->requestAuthenticator = $requestAuthenticator;
+		$this->titleMatcher = $titleMatcher;
 		$this->logger = $logger ?? LoggerFactory::getInstance( 'Mcp' );
 		$this->oauthExtensionLoaded = $oauthExtensionLoaded
 			?? ExtensionRegistry::getInstance()->isLoaded( 'OAuth' );
@@ -426,6 +431,9 @@ final class McpPostHandler extends Handler {
 
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
+		$editSummarySignature = new EditSummarySignature(
+			(string)$this->config->get( 'McpEditSummarySignature' )
+		);
 		$registry->register( new GetPageTool(
 			$this->titleFactory,
 			$this->revisionLookup,
@@ -433,14 +441,21 @@ final class McpPostHandler extends Handler {
 			(int)$this->config->get( 'McpGetPageMaxBytesCeiling' )
 		) );
 		$registry->register( new GetPagesTool( $this->titleFactory, $this->revisionLookup ) );
-		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
+		$registry->register( new SearchPageTool( $this->searchEngineFactory, $this->titleMatcher ) );
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
 		$registry->register( new GetPageHistoryTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new GetRevisionTool( $this->revisionLookup, $this->titleFactory ) );
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
-		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
 		$registry->register(
-			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory, $this->parserFactory )
+			new CreatePageTool( $this->titleFactory, $this->wikiPageFactory, $editSummarySignature )
+		);
+		$registry->register(
+			new UpdatePageTool(
+				$this->titleFactory,
+				$this->wikiPageFactory,
+				$this->parserFactory,
+				$editSummarySignature
+			)
 		);
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );
@@ -450,7 +465,9 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new GetLinksHereTool( $this->titleFactory, $this->backlinkCacheFactory )
 		);
-		$registry->register( new MovePageTool( $this->titleFactory, $this->movePageFactory ) );
+		$registry->register(
+			new MovePageTool( $this->titleFactory, $this->movePageFactory, $editSummarySignature )
+		);
 		$registry->register(
 			new ComparePagesTool( $this->revisionLookup, $this->titleFactory )
 		);
@@ -461,9 +478,11 @@ final class McpPostHandler extends Handler {
 		$registry->register( new UpdateFileFromUrlTool() );
 		$registry->register( new GetFileTool( $this->titleFactory, $this->repoGroup ) );
 		$registry->register( new GetFileDataTool( $this->titleFactory, $this->repoGroup ) );
-		$registry->register( new DeletePageTool( $this->titleFactory, $this->deletePageFactory ) );
 		$registry->register(
-			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory )
+			new DeletePageTool( $this->titleFactory, $this->deletePageFactory, $editSummarySignature )
+		);
+		$registry->register(
+			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
 		return $registry;
 	}

@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\UndeletePageTool;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWikiIntegrationTestCase;
@@ -18,7 +19,8 @@ class UndeletePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): UndeletePageTool {
 		return new UndeletePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getUndeletePageFactory()
+			$this->getServiceContainer()->getUndeletePageFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 	}
 
@@ -33,7 +35,8 @@ class UndeletePageToolTest extends MediaWikiIntegrationTestCase {
 		$this->insertPage( $title, 'Content to delete then restore.' );
 		$deleteTool = new DeletePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getDeletePageFactory()
+			$this->getServiceContainer()->getDeletePageFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 		$result = $deleteTool->execute( [ 'title' => $title ], $this->fullAuthority() )->toArray();
 		$this->assertFalse(

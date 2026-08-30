@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Tests\Integration\Tools;
 
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
+use MediaWiki\Extension\Mcp\Tools\EditSummarySignature;
 use MediaWiki\Extension\Mcp\Tools\WriteTool;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Revision\SlotRecord;
@@ -19,7 +20,8 @@ class CreatePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): CreatePageTool {
 		return new CreatePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getWikiPageFactory()
+			$this->getServiceContainer()->getWikiPageFactory(),
+			new EditSummarySignature( 'via MCP' )
 		);
 	}
 
