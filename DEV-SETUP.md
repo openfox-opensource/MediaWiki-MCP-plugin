@@ -163,13 +163,15 @@ COMPOSER_ALLOW_SUPERUSER=1 composer phpunit:unit
 Verified 2026-08-24: `DispatcherTest` passes 15/15 (14 written tests plus
 PHPUnit's own `@covers`-validity check), and the full `composer
 phpunit:unit` run (2987 tests across core and this extension) stays green
-with the extension registered — no autoload or naming conflicts. The
-directory-scoped invocation (this repo's own `composer phpunit`, and the
-raw `php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit` it
-wraps) follows the same file-argument mechanism as the single-file example
-above, just pointed at the directory instead of one file — not
-independently re-verified in this session, so re-check its output the
-first time you rely on it after a `mediawiki-core/` refresh.
+with the extension registered — no autoload or naming conflicts.
+
+Verified 2026-08-30: this repo's own `composer phpunit` (the
+directory-scoped invocation above, run from this repo's root) passes
+98/98 tests, 227 assertions, against a freshly set-up `mediawiki-core/`.
+`tests/phpunit/phpunit.php` prints its own `DEPRECATED: ... Use `composer
+phpunit` instead` notice when invoked directly — that's mediawiki-core's
+own composer script it's pointing at, not this repo's; harmless either
+way and expected on every run.
 
 ## Running this extension's PHPUnit integration tests
 
@@ -243,11 +245,13 @@ Verified 2026-08-24 (Windows): both `GetCategoryMembersToolTest` files pass
 this way — 5/5 unit, 4/4 integration (3 written tests plus PHPUnit's
 `@covers`-validity check in each). The full `extensions:unit` suite via
 `php vendor/bin/phpunit -c phpunit.xml.dist --testsuite=extensions:unit`
-also stays green (27 tests). The directory-scoped commands (this repo's own
-`composer phpunit:integration`, and the raw `phpunit.php` invocation it
-wraps) were not part of that verification pass — same file-argument
-mechanism as the single-file command above, just pointed at the directory,
-but re-check output the first time you rely on it.
+also stays green (27 tests).
+
+Verified 2026-08-30: this repo's own `composer phpunit:integration` (the
+directory-scoped invocation above, run from this repo's root) passes
+84/84 tests, 199 assertions, against a freshly installed test wiki (SQLite,
+via `maintenance/install.php` as above). Same benign `DEPRECATED:` notice
+as the unit-test run.
 
 **Known gap, not specific to this extension — do not confuse with the
 commands above:** *this checkout's own* `phpunit.xml.dist` (i.e.
