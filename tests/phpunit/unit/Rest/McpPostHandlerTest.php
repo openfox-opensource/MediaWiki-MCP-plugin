@@ -857,7 +857,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
-	public function testToolsListReturnsExactlySixteenTools(): void {
+	public function testToolsListReturnsExactlyTwentyFourTools(): void {
 		$request = new RequestData( [
 			'method' => 'POST',
 			'headers' => [ 'Content-Type' => 'application/json' ],

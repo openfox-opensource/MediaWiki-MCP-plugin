@@ -232,11 +232,15 @@ existing prompts survive the migration.
 | `get-category-members` | Pages in a category | Paginate |
 
 **v2 (write, gated behind Route B or C):** `update-page`, `create-page`.
-Both set `needsWriteAccess()` and go through `Authority` permission checks and
-`$wgRateLimits`. Deletion is deliberately out of scope — see Phase 3's
-"Manual verification" notes in `TODO.md` for the live-testing finding that
-confirmed this as the right posture for an AI-facing connector, not just an
-omission. `move-page` is planned for Phase 4 (tool parity).
+Both set `needsWriteAccess()` and go through `Authority` permission checks
+and `$wgRateLimits`. `move-page` is planned for Phase 4 (tool parity).
+Deletion was initially deliberately out of scope — see Phase 3's "Manual
+verification" notes in `TODO.md` for the live-testing finding that
+motivated that call — but was reversed as an explicit decision in Phase
+4.5: `delete-page`/`undelete-page` ship gated by the same
+`Authority`/`WriteTool` checks as every other write tool, with no
+additional safety net beyond that — see
+`docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`.
 
 **v3 (tool parity with [ProfessionalWiki/mediawiki-mcp-server](https://github.com/ProfessionalWiki/mediawiki-mcp-server),
 Phase 4):** that server is the de facto reference MCP implementation for

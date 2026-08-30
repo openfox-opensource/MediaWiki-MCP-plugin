@@ -439,10 +439,14 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
       Phase 3. See
       `docs/superpowers/plans/2026-08-26-phase4-tool-parity.md` Task 7.
 - [ ] **Explicitly deferred past 0.8.0** (not part of this phase's exit
-      criteria): file tools (`get-file`, `get-file-data`, `upload-file`,
-      `upload-file-from-url`, `update-file`, `update-file-from-url`) and
-      `delete-page`/`undelete-page` — deletion stays out of scope per the
-      `PLAN.md` §6 decision; revisit only as its own explicit call.
+      criteria): `get-file`, `get-file-data`, `delete-page`, and
+      `undelete-page` shipped in Phase 4.5 instead of staying deferred —
+      see `PLAN.md`'s reversed "v2" note. What remains deferred (past
+      1.0.0): non-image file types, and real implementations of
+      `upload-file`, `upload-file-from-url`, `update-file`, and
+      `update-file-from-url` (registered as of Phase 4.5 for
+      API-discovery parity only — each returns an error result when
+      called).
   - [ ] Extension-dependent tools from that server's `tools/extensions/`
         (Wikibase, SemanticMediaWiki, Cargo, etc.) — the "advanced" tools,
         deferred indefinitely until a concrete wiki needs one.
@@ -492,6 +496,69 @@ core tool set — see `PLAN.md`'s Phase 4 for the full three-way split
       "(via MCP)" when a custom one is supplied, exactly as designed in
       Task 7 — not just the defaults.
 - [ ] Once all of the above pass, tag **0.8.0**.
+
+## Phase 4.5 — Delete/undelete and file tools (0.7.5)
+
+Decided 2026-08-27: reverse `PLAN.md`'s prior "deletion is deliberately out
+of scope" posture as an explicit, deliberate choice — the wiki operator
+now wants delete/undelete parity, gated by the same `Authority`/`WriteTool`
+checks every other write tool already uses — and add the remaining
+file-tool surface (`get-file`, `get-file-data`, plus four not-implemented
+upload/update stubs for API-discovery parity). See
+`docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md` for
+the full plan.
+
+- [x] **0.7.5 — not-implemented file-transfer stub tools:** `upload-file`,
+      `upload-file-from-url`, `update-file`, `update-file-from-url` —
+      registered for API-discovery parity with ProfessionalWiki's MCP
+      server, each returning an error result when called. See
+      `docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`
+      Task 1.
+- [x] **0.7.5 — file read tools:**
+  - [x] `get-file` — file metadata via `RepoGroup::findFile()`. See
+        `docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`
+        Task 2.
+  - [x] `get-file-data` — image content, the first tool in this codebase
+        to return non-text content (`ToolResult::image()`). See
+        `docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`
+        Task 3.
+- [x] **0.7.5 — two write tools:** `delete-page` and `undelete-page`,
+      gated the same way as `create-page`/`update-page`/`move-page`
+      (`WriteTool` marker interface, `Authority`/`DeletePageFactory`/
+      `UndeletePageFactory`). See
+      `docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`
+      Tasks 4 and 5.
+- [x] Documentation, the real tools/list-through-the-handler regression
+      test updated to expect 24 tools, and the version bump to 0.7.5. See
+      `docs/superpowers/plans/2026-08-27-phase4.5-delete-and-file-tools.md`
+      Task 6.
+- [ ] Once 0.7.5's tools are code-complete, unit/integration tested, and
+      phpcs clean, tag **0.7.5** (beta, per the odd/even convention).
+- [ ] Live-verify each new tool against the real wiki, then tag **0.8.0**
+      (folded into the same combined verification pass as Phase 4's,
+      since both are still awaiting their first live deployment).
+
+### Manual verification for 0.7.5 -> 0.8.0, once deployed:
+
+- [ ] Deploy to the live host and run `php maintenance/update.php`.
+- [ ] `tools/list` via a direct `curl` (or the MCP Inspector) reports 24
+      tools with correct schemas.
+- [ ] `get-file` against a real, existing file page returns accurate
+      metadata (size, MIME type, dimensions where applicable).
+- [ ] `get-file-data` against a real image file returns viewable image
+      content the client can render inline.
+- [ ] `delete-page` against a real disposable test page deletes it, then
+      `undelete-page` restores it — confirm the page and its history are
+      genuinely gone and genuinely restored, not just API-success
+      responses.
+- [ ] Confirm every new write-tool edit summary/reason carries
+      "(via MCP)" when a custom one is supplied, exactly as designed in
+      Phase 4 — not just the defaults.
+- [ ] Confirm calling any of `upload-file`, `upload-file-from-url`,
+      `update-file`, `update-file-from-url` returns a clear
+      not-implemented error rather than a silent failure or crash.
+- [ ] Once all of the above pass, tag **0.8.0** (combined with Phase 4's
+      still-outstanding live-verification items above).
 
 ## Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
 
