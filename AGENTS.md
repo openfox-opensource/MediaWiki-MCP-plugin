@@ -138,3 +138,8 @@ Conventional prefixes (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`). Referenc
 the phase from `PLAN.md` where relevant. Do not commit `LocalSettings.php`
 fragments, tokens, or OAuth client secrets — configuration examples go in
 `README.md` with obvious placeholders.
+
+Commit early and often. Land each logical step (a passing test, a single
+tool's implementation, a doc update) as its own commit rather than
+accumulating a large uncommitted diff — it keeps history reviewable and
+gives you a clean point to roll back to if a later step goes wrong.
