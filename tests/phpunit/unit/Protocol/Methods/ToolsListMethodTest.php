@@ -35,7 +35,9 @@ class ToolsListMethodTest extends MediaWikiUnitTestCase {
 		$registry = new ToolRegistry();
 		$registry->register( new GetPageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
-			$this->createMock( \MediaWiki\Revision\RevisionLookup::class )
+			$this->createMock( \MediaWiki\Revision\RevisionLookup::class ),
+			20000,
+			100000
 		) );
 		$registry->register( new SearchPageTool( $this->createMock( \SearchEngineFactory::class ) ) );
 		$registry->register( new SearchPageByPrefixTool( $this->createMock( \SearchEngineFactory::class ) ) );
@@ -57,7 +59,8 @@ class ToolsListMethodTest extends MediaWikiUnitTestCase {
 		) );
 		$registry->register( new UpdatePageTool(
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
-			$this->createMock( \MediaWiki\Page\WikiPageFactory::class )
+			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
+			$this->createMock( \MediaWiki\Parser\ParserFactory::class )
 		) );
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool(

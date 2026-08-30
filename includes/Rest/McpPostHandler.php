@@ -422,7 +422,12 @@ final class McpPostHandler extends Handler {
 
 	private function buildToolRegistry(): ToolRegistry {
 		$registry = new ToolRegistry();
-		$registry->register( new GetPageTool( $this->titleFactory, $this->revisionLookup ) );
+		$registry->register( new GetPageTool(
+			$this->titleFactory,
+			$this->revisionLookup,
+			(int)$this->config->get( 'McpGetPageDefaultMaxBytes' ),
+			(int)$this->config->get( 'McpGetPageMaxBytesCeiling' )
+		) );
 		$registry->register( new GetPagesTool( $this->titleFactory, $this->revisionLookup ) );
 		$registry->register( new SearchPageTool( $this->searchEngineFactory ) );
 		$registry->register( new SearchPageByPrefixTool( $this->searchEngineFactory ) );
@@ -431,7 +436,7 @@ final class McpPostHandler extends Handler {
 		$registry->register( new GetCategoryMembersTool( $this->titleFactory, $this->connectionProvider ) );
 		$registry->register( new CreatePageTool( $this->titleFactory, $this->wikiPageFactory ) );
 		$registry->register(
-			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory )
+			new UpdatePageTool( $this->titleFactory, $this->wikiPageFactory, $this->parserFactory )
 		);
 		$registry->register( new WhoamiTool() );
 		$registry->register( new GetSiteInfoTool( $this->config, $this->namespaceInfo ) );

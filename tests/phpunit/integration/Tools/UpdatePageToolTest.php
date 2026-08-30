@@ -19,7 +19,8 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 	private function newTool(): UpdatePageTool {
 		return new UpdatePageTool(
 			$this->getServiceContainer()->getTitleFactory(),
-			$this->getServiceContainer()->getWikiPageFactory()
+			$this->getServiceContainer()->getWikiPageFactory(),
+			$this->getServiceContainer()->getParserFactory()
 		);
 	}
 
@@ -184,5 +185,212 @@ class UpdatePageToolTest extends MediaWikiIntegrationTestCase {
 
 	public function testImplementsWriteTool(): void {
 		$this->assertInstanceOf( WriteTool::class, $this->newTool() );
+	}
+
+	public function testReplacesOneSectionOnly(): void {
+		$title = 'SectionReplaceTest-' . __FUNCTION__;
+		$this->insertPage( $title, "Lead.\n\n== One ==\nOld one.\n\n== Two ==\nOld two." );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "== One ==\nNew one.", 'section' => 1 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame(
+			"Lead.\n\n== One ==\nNew one.\n\n== Two ==\nOld two.",
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testNumericStringSectionIsAccepted(): void {
+		$title = 'SectionStringTest-' . __FUNCTION__;
+		$this->insertPage( $title, "Lead.\n\n== One ==\nOld one." );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "== One ==\nNew one.", 'section' => '1' ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertStringContainsString(
+			'New one.',
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testSectionNewIsRejectedWithARedirectMessage(): void {
+		$title = 'SectionNewTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Lead.' );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'x', 'section' => 'new' ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( "mode: 'append'", $result['content'][0]['text'] );
+	}
+
+	public function testNonNumericSectionStringIsRejected(): void {
+		$title = 'SectionBadStringTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Lead.' );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'x', 'section' => 'abc' ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( '"section" must be', $result['content'][0]['text'] );
+	}
+
+	public function testMissingSectionIsAnError(): void {
+		$title = 'SectionMissingTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Lead only, no headings.' );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'x', 'section' => 3 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'Section 3 not found', $result['content'][0]['text'] );
+	}
+
+	public function testAppendModeAddsToTheWholePage(): void {
+		$title = 'AppendWholePageTest-' . __FUNCTION__;
+		$this->insertPage( $title, 'Original.' );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "\n\nMore.", 'mode' => 'append' ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame(
+			"Original.\n\nMore.",
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testPrependModeOnASectionOnlyAffectsThatSection(): void {
+		$title = 'PrependSectionTest-' . __FUNCTION__;
+		$this->insertPage( $title, "Lead.\n\n== One ==\nBody one.\n\n== Two ==\nBody two." );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "Extra.\n\n", 'mode' => 'prepend', 'section' => 1 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertSame(
+			"Lead.\n\nExtra.\n\n== One ==\nBody one.\n\n== Two ==\nBody two.",
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testSectionReplaceDroppingSubsectionsIsRefused(): void {
+		$title = 'SubsectionGuardTest-' . __FUNCTION__;
+		$this->insertPage(
+			$title,
+			"Lead.\n\n== Parent ==\nBody.\n\n=== Child ===\nChild body."
+		);
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "== Parent ==\nNew body, no child.", 'section' => 1 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'subsection', $result['content'][0]['text'] );
+		$this->assertStringContainsString( 'removeSubsections', $result['content'][0]['text'] );
+
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertStringContainsString(
+			'Child body.',
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testSectionReplaceDroppingSubsectionsSucceedsWithRemoveSubsectionsFlag(): void {
+		$title = 'SubsectionGuardBypassTest-' . __FUNCTION__;
+		$this->insertPage(
+			$title,
+			"Lead.\n\n== Parent ==\nBody.\n\n=== Child ===\nChild body."
+		);
+
+		$result = $this->newTool()->execute(
+			[
+				'title' => $title,
+				'content' => "== Parent ==\nNew body, no child.",
+				'section' => 1,
+				'removeSubsections' => true,
+			],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+		$page = $this->getServiceContainer()->getWikiPageFactory()
+			->newFromTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( $title ) );
+		$this->assertStringNotContainsString(
+			'Child body.',
+			$page->getRevisionRecord()->getContent( SlotRecord::MAIN )->getText()
+		);
+	}
+
+	public function testSectionReplaceKeepingSubsectionsInContentIsNotRefused(): void {
+		$title = 'SubsectionGuardKeptTest-' . __FUNCTION__;
+		$this->insertPage(
+			$title,
+			"Lead.\n\n== Parent ==\nBody.\n\n=== Child ===\nChild body."
+		);
+
+		$result = $this->newTool()->execute(
+			[
+				'title' => $title,
+				'content' => "== Parent ==\nNew body.\n\n=== Renamed child ===\nChild body.",
+				'section' => 1,
+			],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+	}
+
+	public function testSubsectionGuardDoesNotApplyToSectionZero(): void {
+		$title = 'SubsectionGuardLeadTest-' . __FUNCTION__;
+		$this->insertPage( $title, "Old lead.\n\n== One ==\nBody one." );
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => 'New lead.', 'section' => 0 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
+	}
+
+	public function testSubsectionGuardDoesNotApplyToAppendMode(): void {
+		$title = 'SubsectionGuardAppendTest-' . __FUNCTION__;
+		$this->insertPage(
+			$title,
+			"Lead.\n\n== Parent ==\nBody.\n\n=== Child ===\nChild body."
+		);
+
+		$result = $this->newTool()->execute(
+			[ 'title' => $title, 'content' => "\n\nMore.", 'mode' => 'append', 'section' => 1 ],
+			$this->fullAuthority()
+		)->toArray();
+
+		$this->assertFalse( $result['isError'], $result['content'][0]['text'] );
 	}
 }

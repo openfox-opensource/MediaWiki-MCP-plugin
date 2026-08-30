@@ -46,6 +46,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			'McpBearerToken' => '',
 			'McpServiceUsername' => '',
 			'McpVerboseErrors' => false,
+			'McpGetPageDefaultMaxBytes' => 20000,
+			'McpGetPageMaxBytesCeiling' => 100000,
 		] );
 
 		return new McpPostHandler(
@@ -254,6 +256,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
+				'McpGetPageDefaultMaxBytes' => 20000,
+				'McpGetPageMaxBytesCeiling' => 100000,
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
@@ -310,6 +314,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
+				'McpGetPageDefaultMaxBytes' => 20000,
+				'McpGetPageMaxBytesCeiling' => 100000,
 			] ),
 			$this->createMock( \MediaWiki\Title\NamespaceInfo::class ),
 			$this->createMock( \MediaWiki\Cache\BacklinkCacheFactory::class ),
