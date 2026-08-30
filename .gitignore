@@ -27,6 +27,7 @@ LocalSettings.*.php
 *.env
 .env
 *.secret
+docs/CREDENTIALS.md
 
 # Logs
 *.log

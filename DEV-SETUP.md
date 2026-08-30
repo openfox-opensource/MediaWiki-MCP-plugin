@@ -287,3 +287,6 @@ it was written down here. To check only the files you actually changed:
 `composer test`), or `vendor/bin/phpcs -sp --exclude=Generic.Files.LineEndings`
 to see everything else cleanly. Do not change `core.autocrlf` to fix
 this — it's a machine-wide git setting outside this repo's scope.
+
+Local credentials for live testing might be found in @docs/CREDENTIALS.md,
+but the file is referenced in .gitignore so may not always be present.
