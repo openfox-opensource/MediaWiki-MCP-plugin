@@ -30,9 +30,13 @@ tests/phpunit/integration/ Anything touching MediaWikiServices
 ## Commands
 
 ```bash
-composer test          # phpcs (mediawiki-codesniffer) + phan where configured
-composer fix           # auto-fix phpcs violations
-composer phpunit       # or: php ../../tests/phpunit/phpunit.php --group Mcp
+composer test               # parallel-lint + minus-x check + phpcs (mediawiki-codesniffer)
+composer fix                # auto-fix minus-x/phpcs violations
+composer phpunit            # this extension's unit tests, as a group (needs mediawiki-core/ — see DEV-SETUP.md)
+composer phpunit:integration # this extension's integration tests, as a group (needs an installed test wiki — see DEV-SETUP.md)
+
+# A single test file, for iterating on one tool (see DEV-SETUP.md for setup):
+php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Protocol/DispatcherTest.php
 
 # Protocol conformance (run from a dev machine, not the shared host)
 npx @modelcontextprotocol/inspector --cli <endpoint-url> --method tools/list

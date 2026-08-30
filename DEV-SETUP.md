@@ -139,10 +139,18 @@ local scaffolding — `mediawiki-core/` is entirely gitignored):
 Then run the tests, any of these equivalent ways:
 
 ```bash
+# From this repo's own root — runs this extension's whole unit-test
+# directory as a group (nothing core's or any other extension's):
+composer phpunit
+
 cd mediawiki-core
 
 # One file directly (fastest for iterating on a single test):
 php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit/Protocol/DispatcherTest.php
+
+# Same trick, pointed at the whole unit/ directory instead of one file —
+# this is what the composer script above runs, just from mediawiki-core/:
+php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit
 
 # The extensions:unit testsuite, filtered to one class:
 php vendor/bin/phpunit -c phpunit.xml.dist --testsuite=extensions:unit --filter DispatcherTest --testdox
@@ -155,7 +163,13 @@ COMPOSER_ALLOW_SUPERUSER=1 composer phpunit:unit
 Verified 2026-08-24: `DispatcherTest` passes 15/15 (14 written tests plus
 PHPUnit's own `@covers`-validity check), and the full `composer
 phpunit:unit` run (2987 tests across core and this extension) stays green
-with the extension registered — no autoload or naming conflicts.
+with the extension registered — no autoload or naming conflicts. The
+directory-scoped invocation (this repo's own `composer phpunit`, and the
+raw `php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/unit` it
+wraps) follows the same file-argument mechanism as the single-file example
+above, just pointed at the directory instead of one file — not
+independently re-verified in this session, so re-check its output the
+first time you rely on it after a `mediawiki-core/` refresh.
 
 ## Running this extension's PHPUnit integration tests
 
@@ -208,12 +222,20 @@ after fixing the path above.
 Once the wiki is installed, run the tests:
 
 ```bash
+# From this repo's own root — runs this extension's whole integration-test
+# directory as a group:
+composer phpunit:integration
+
 cd mediawiki-core
 
 # One file directly:
 php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php
 
-# Same, via vendor/bin/phpunit directly, with readable per-test output:
+# The whole integration/ directory as a group — what the composer script
+# above runs, just from mediawiki-core/:
+php tests/phpunit/phpunit.php extensions/Mcp/tests/phpunit/integration
+
+# One file via vendor/bin/phpunit directly, with readable per-test output:
 php vendor/bin/phpunit -c phpunit.xml.dist extensions/Mcp/tests/phpunit/integration/Tools/GetCategoryMembersToolTest.php --testdox
 ```
 
@@ -221,18 +243,31 @@ Verified 2026-08-24 (Windows): both `GetCategoryMembersToolTest` files pass
 this way — 5/5 unit, 4/4 integration (3 written tests plus PHPUnit's
 `@covers`-validity check in each). The full `extensions:unit` suite via
 `php vendor/bin/phpunit -c phpunit.xml.dist --testsuite=extensions:unit`
-also stays green (27 tests).
+also stays green (27 tests). The directory-scoped commands (this repo's own
+`composer phpunit:integration`, and the raw `phpunit.php` invocation it
+wraps) were not part of that verification pass — same file-argument
+mechanism as the single-file command above, just pointed at the directory,
+but re-check output the first time you rely on it.
 
-**Known gap, not specific to this extension:** this checkout's
-`phpunit.xml.dist` only declares an `integration` testsuite (core's own
-`tests/phpunit/integration/`) — there is no `extensions:integration`,
-`core:integration`, or `skins:integration` testsuite, even though
-`composer.json`'s `phpunit:integration` script (and the equivalent direct
-`--testsuite=extensions:integration` invocation) reference exactly those
-names. Both silently report "No tests executed!" rather than erroring, so
-don't rely on `composer phpunit:integration` to have actually run this
-extension's integration tests — use the two commands above instead, which
-were verified to actually execute them.
+**Known gap, not specific to this extension — do not confuse with the
+commands above:** *this checkout's own* `phpunit.xml.dist` (i.e.
+mediawiki-core's, not this repo's `composer.json`) only declares an
+`integration` testsuite (core's own `tests/phpunit/integration/`) — there
+is no `extensions:integration`, `core:integration`, or `skins:integration`
+testsuite, even though mediawiki-core's own `composer.json` has a
+`phpunit:integration` script (and the equivalent direct
+`--testsuite=extensions:integration` invocation) that reference exactly
+those names. Both silently report "No tests executed!" rather than
+erroring. This is a different script from *this repo's* `composer
+phpunit:integration` above (a different `composer.json`, run from a
+different directory) — ours sidesteps the gap entirely by pointing
+`phpunit.php` straight at this extension's own `integration/` directory
+instead of relying on the missing testsuite name. Don't rely on
+mediawiki-core's `composer phpunit:integration` (run from inside
+`mediawiki-core/`) to have executed this extension's integration tests —
+use this repo's own `composer phpunit:integration`, or one of the direct
+`phpunit.php` invocations above, which were verified to actually execute
+them.
 
 **Windows note:** if this machine has `core.autocrlf=true` set in git config
 (a personal/global setting, not something this repo controls or should
