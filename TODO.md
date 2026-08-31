@@ -832,9 +832,13 @@ tools.
       magic word that forces this.)
 - [ ] `tools/list` via a direct `curl` still reports the same 24 tools,
       unaffected by this phase.
-- [ ] `resources/list` against the real wiki returns real
-      content-namespace pages (per `$wgMcpResourceFilters`'s default
-      `["MCP Resource"]`) plus pages carrying `{{#mcpresource:}}`.
+- [ ] `resources/list` against the real wiki, under `$wgMcpResourceFilters`'s
+      default `["MCP Resource"]`, returns only pages carrying
+      `{{#mcpresource:}}` (or explicitly `{{#mcpresource:MCP Resource}}`) —
+      `"MCP Resource"` is a tag name, not a content-namespace wildcard, so
+      an untagged wiki will correctly show an empty list here. To see
+      untagged content-namespace pages instead, set `$wgMcpResourceFilters`
+      to include `"*"` or `"**"`.
 - [ ] Add `{{#mcpresource:}}` to a real page and confirm it appears in
       `resources/list` (and is fetchable via `resources/read`) once the
       page is saved — the magic word itself needs `update.php` (see the

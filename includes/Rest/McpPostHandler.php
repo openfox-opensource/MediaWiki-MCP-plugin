@@ -97,6 +97,7 @@ final class McpPostHandler extends Handler {
 	private LoggerInterface $logger;
 	private bool $oauthExtensionLoaded;
 	private string $serverVersion;
+	private ?SkillRegistry $skillRegistry = null;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
@@ -516,7 +517,10 @@ final class McpPostHandler extends Handler {
 	}
 
 	private function buildSkillRegistry(): SkillRegistry {
-		return new SkillRegistry( __DIR__ . '/../../skills' );
+		if ( $this->skillRegistry === null ) {
+			$this->skillRegistry = new SkillRegistry( __DIR__ . '/../../skills' );
+		}
+		return $this->skillRegistry;
 	}
 
 	private function buildPromptRegistry(): PromptRegistry {

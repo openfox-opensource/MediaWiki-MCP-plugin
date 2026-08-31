@@ -6,11 +6,11 @@ description: Edit large pages by section instead of resending the whole page.
 # Efficient editing
 
 `update-page` accepts a `section` parameter (an integer index — `0` is the
-lead, `1..N` are heading sections, matching `get-page`'s own `section`
-parameter; a numeric string like `"1"` also works) to target one section
-instead of resending the whole page. `"new"` is **not** supported for
-appending a brand-new section — see below. Editing one section is a much
-smaller call than resending the entire page body:
+lead, `1..N` are heading sections, the same numbering `get-page` uses;
+unlike `get-page`, `update-page` also accepts a numeric string like `"1"`)
+to target one section instead of resending the whole page. `"new"` is
+**not** supported for appending a brand-new section — see below. Editing
+one section is a much smaller call than resending the entire page body:
 
 1. Call `get-page` with the same `section` index first, to see the current
    content of just that section.
