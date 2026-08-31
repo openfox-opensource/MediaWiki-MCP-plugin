@@ -813,8 +813,12 @@ tools.
       and the `io.modelcontextprotocol/skills` extension alongside the
       existing `tools` capability, plus an `instructions` field pointing a
       client at `skills/list`. Version bumped to 0.9.0. See Task 11.
-- [ ] Once 0.9.0's methods are code-complete, unit/integration tested, and
-      phpcs clean, tag **0.9.0** (beta, per the odd/even convention).
+- [x] Once 0.9.0's methods are code-complete, unit/integration tested, and
+      phpcs clean, tag **0.9.0** (beta, per the odd/even convention). —
+      confirmed 2026-08-31: `composer phpunit` (185/185), `composer
+      phpunit:integration` (154, 1 known skip — see the Phase 4 full-text
+      note above), and `composer test` (lint + minus-x + phpcs) all clean.
+      Tagged `v0.9.0` at `50b3c1b`.
 - [ ] Live-verify each new method against the real wiki, then tag
       **0.10.0**.
 - [ ] Retire the Podman container (the pre-extension way of connecting
