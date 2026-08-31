@@ -8,10 +8,17 @@ use Config;
 use MediaWiki\Cache\BacklinkCacheFactory;
 use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
+use MediaWiki\Extension\Mcp\Prompts\PromptRegistry;
+use MediaWiki\Extension\Mcp\Prompts\ResearchTopicPrompt;
+use MediaWiki\Extension\Mcp\Prompts\SummarizePagePrompt;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
+use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
+use MediaWiki\Extension\Mcp\Resources\WikiPageResourceProvider;
+use MediaWiki\Extension\Mcp\Skills\SkillRegistry;
+use MediaWiki\Extension\Mcp\Skills\SkillResourceProvider;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
@@ -90,6 +97,7 @@ final class McpPostHandler extends Handler {
 	private LoggerInterface $logger;
 	private bool $oauthExtensionLoaded;
 	private string $serverVersion;
+	private ?SkillRegistry $skillRegistry = null;
 
 	public function __construct(
 		RevisionLookup $revisionLookup,
@@ -270,7 +278,14 @@ final class McpPostHandler extends Handler {
 		$authority = $outcome->getAuthority();
 
 		try {
-			$dispatcher = new Dispatcher( $this->buildToolRegistry(), $protocolVersion, $this->serverVersion );
+			$dispatcher = new Dispatcher(
+				$this->buildToolRegistry(),
+				$this->buildResourceRegistry(),
+				$this->buildSkillRegistry(),
+				$this->buildPromptRegistry(),
+				$protocolVersion,
+				$this->serverVersion
+			);
 			$result = $dispatcher->dispatch( $decoded, $authority );
 		} catch ( RpcException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
@@ -484,6 +499,34 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
+		return $registry;
+	}
+
+	private function buildResourceRegistry(): ResourceRegistry {
+		$registry = new ResourceRegistry();
+		$registry->register( new WikiPageResourceProvider(
+			$this->titleFactory,
+			$this->revisionLookup,
+			$this->connectionProvider,
+			$this->namespaceInfo,
+			(array)$this->config->get( 'McpResourceFilters' ),
+			(int)$this->config->get( 'McpGetPageDefaultMaxBytes' )
+		) );
+		$registry->register( new SkillResourceProvider( $this->buildSkillRegistry() ) );
+		return $registry;
+	}
+
+	private function buildSkillRegistry(): SkillRegistry {
+		if ( $this->skillRegistry === null ) {
+			$this->skillRegistry = new SkillRegistry( __DIR__ . '/../../skills' );
+		}
+		return $this->skillRegistry;
+	}
+
+	private function buildPromptRegistry(): PromptRegistry {
+		$registry = new PromptRegistry();
+		$registry->register( new SummarizePagePrompt() );
+		$registry->register( new ResearchTopicPrompt() );
 		return $registry;
 	}
 }

@@ -760,24 +760,100 @@ the full plan.
       manual-verification section above for the (deliberate, tracked) gap
       this was tagged alongside.
 
-## Phase 5 — Resources and prompts (0.9.0 – 0.10.0)
+## Phase 5 — Resources, skills, and a prompts stub (0.9.0 – 0.10.0)
 
-- [ ] **0.9.0 — `resources/*`:** expose wiki pages as MCP resources
-      (read-only, distinct from the `get-page` tool — lets a client
-      browse/subscribe rather than call a tool per page).
-- [ ] **0.10.0 — `prompts/*`:** define a `Prompts:` namespace in the wiki
-      itself, so wiki editors (not just extension developers) can author
-      reusable prompt templates as ordinary wiki pages; the extension
-      surfaces them via MCP's `prompts/list`/`prompts/get`. Exact
-      page-to-template mapping and templating syntax TBD when this phase is
-      scoped in detail (each of 0.9.0/0.10.0 gets its own
-      code-complete-then-live-verified pair under the existing odd/even
-      convention, scoped once Phase 4 (0.8.0) is done).
+Decided 2026-08-30, once this phase was scoped in detail: instead of the
+`resources/*`-then-`prompts/*` split originally sketched below (one
+namespace per minor version), all three new JSON-RPC method pairs ship
+together as a single 0.9.0 — see
+`docs/superpowers/specs/2026-08-30-phase5-resources-skills-prompts-design.md`
+for the design and
+`docs/superpowers/plans/2026-08-30-phase5-resources-skills-prompts.md` for
+the eleven-task breakdown referenced below. The tool count is **unchanged**
+by this whole phase (still 24) — these are new JSON-RPC *methods*, not new
+tools.
+
+- [x] **0.9.0 — `resources/*`:** expose wiki pages as MCP resources
+      (read-only, distinct from the `get-page` tool — lets a client browse
+      rather than call a tool per page).
+  - [x] `ResourceContent`/`ResourceProvider`/`ResourceRegistry` — the read
+        primitives `resources/list`/`resources/read` dispatch through. See
+        Task 1.
+  - [x] `ResourceFilterParser` — parses each `$wgMcpResourceFilters` entry
+        (`"**"`, `"*"`, `"NamespaceName:*"`, or a tag name) into a page
+        query. See Task 2.
+  - [x] `WikiPageResourceProvider` — lists/reads `page://` resources
+        filtered by `$wgMcpResourceFilters`. See Task 3.
+  - [x] `resources/list` + `resources/read` wired end-to-end through
+        `Dispatcher`/`McpPostHandler`. See Task 4.
+  - [x] `{{#mcpresource:TagName}}` parser function — lets any wiki editor
+        opt a page into the tag-based filter without touching config,
+        defaulting to the tag "MCP Resource" when no name is given. See
+        Task 5.
+- [x] **0.9.0 — skills (`skill://` URIs, draft
+      `io.modelcontextprotocol/skills` extension SEP):**
+  - [x] `Skill` value object, hand-rolled frontmatter parsing,
+        `SkillRegistry` — scans `skills/*/SKILL.md` at construction. See
+        Task 6.
+  - [x] Three bundled best-practice guides — `search-before-fetch`,
+        `efficient-editing`, `write-tool-safety` — plus
+        `SkillResourceProvider` so they're also readable via
+        `resources/read`. See Task 7.
+  - [x] `skills/list` + `skills/get` wired end-to-end. See Task 8.
+- [x] **0.9.0 — `prompts/*` stub:** two hardcoded prompts
+      (`summarize-page`, `research-topic`), no wiki-authoring mechanism —
+      unlike `resources/*`'s page tagging and `skills/*`'s bundled
+      directory, this phase does **not** add a `Prompts:` namespace or any
+      other way for a wiki editor to author their own prompts; that stays
+      deferred, exact design TBD if a future phase revisits it.
+  - [x] `Prompt` interface, `PromptRegistry`, and the two stub prompt
+        implementations. See Task 9.
+  - [x] `prompts/list` + `prompts/get` wired end-to-end. See Task 10.
+- [x] `initialize`'s `capabilities` now advertises `resources`, `prompts`,
+      and the `io.modelcontextprotocol/skills` extension alongside the
+      existing `tools` capability, plus an `instructions` field pointing a
+      client at `skills/list`. Version bumped to 0.9.0. See Task 11.
+- [ ] Once 0.9.0's methods are code-complete, unit/integration tested, and
+      phpcs clean, tag **0.9.0** (beta, per the odd/even convention).
+- [ ] Live-verify each new method against the real wiki, then tag
+      **0.10.0**.
 - [ ] Retire the Podman container (the pre-extension way of connecting
       Claude Code to this wiki) once the above make it fully redundant.
 
+### Manual verification for 0.9.0 -> 0.10.0, once deployed:
+
+- [ ] Deploy to the live host and run `php maintenance/update.php` — this
+      phase *does* need it, unlike some past phases' pure-code changes:
+      `i18n/Mcp.magic.php` registers a new magic word (`mcpresource`) via
+      `ExtensionMessagesFiles`, and magic words come from the localisation
+      cache, which isn't rebuilt until `update.php` runs. (`extension.json`'s
+      new `Hooks`/`HookHandlers` entries for `ParserFirstCallInit` load on
+      their own, like any other hook registration — it's specifically the
+      magic word that forces this.)
+- [ ] `tools/list` via a direct `curl` still reports the same 24 tools,
+      unaffected by this phase.
+- [ ] `resources/list` against the real wiki, under `$wgMcpResourceFilters`'s
+      default `["MCP Resource"]`, returns only pages carrying
+      `{{#mcpresource:}}` (or explicitly `{{#mcpresource:MCP Resource}}`) —
+      `"MCP Resource"` is a tag name, not a content-namespace wildcard, so
+      an untagged wiki will correctly show an empty list here. To see
+      untagged content-namespace pages instead, set `$wgMcpResourceFilters`
+      to include `"*"` or `"**"`.
+- [ ] Add `{{#mcpresource:}}` to a real page and confirm it appears in
+      `resources/list` (and is fetchable via `resources/read`) once the
+      page is saved — the magic word itself needs `update.php` (see the
+      first item above), but each individual page's tagging doesn't.
+- [ ] `skills/list` visible via a direct `curl`, listing all three bundled
+      skills (`search-before-fetch`, `efficient-editing`,
+      `write-tool-safety`) with real descriptions.
+- [ ] A real client (Claude Code) shows the two stub prompts
+      (`summarize-page`, `research-topic`) as slash commands.
+- [ ] Once all of the above pass, tag **0.10.0**.
+
 ## Phase 6 — Gallery release (1.0.0)
 
+- [ ] Assess the whole codebase according to the official best practice at
+      `https://www.mediawiki.org/wiki/Best_practices_for_extensions`
 - [ ] Prepare and publish the extension to the MediaWiki extension gallery
       as **1.0.0** — the first release meant for operators other than this
       wiki.

@@ -35,9 +35,23 @@ are fully implemented and unit/integration tested; `upload-file`,
 registered for API-discovery parity but are not yet implemented — calling
 any of them returns an error result. None of Phase 4.5's tools are yet
 live-verified (see `TODO.md`'s Phase 4.5 manual verification checklist).
-See [`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
-[`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per
-phase.
+Phase 5 is code-complete as of 0.9.0, adding three new JSON-RPC method
+pairs alongside the existing 24 tools (the tool count itself is
+unchanged): `resources/list`/`resources/read` expose wiki pages as
+browsable MCP resources — `resources/list` filtered by
+`$wgMcpResourceFilters`, extensible per-page via a
+`{{#mcpresource:TagName}}` parser function any wiki editor can add to opt
+a page in without touching config; `resources/read` is unaffected by the
+filter and serves any page the requesting user can read;
+`skills/list`/`skills/get` serve three bundled best-practice guides
+(searching before fetching, editing large pages efficiently, write-tool
+safety) per the draft `io.modelcontextprotocol/skills` extension SEP; and
+`prompts/list`/`prompts/get` serve two hardcoded prompts
+(`summarize-page`, `research-topic`) as a stub, with no wiki-authoring
+mechanism yet. None of Phase 5 is live-verified (see `TODO.md`'s Phase 5
+manual verification checklist). See [`PLAN.md`](PLAN.md) for the full
+design and phased delivery plan, and [`TODO.md`](TODO.md) for the
+detailed, checked-off exit criteria per phase.
 
 ## Requirements
 
@@ -134,6 +148,7 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpGetPageDefaultMaxBytes` | `20000` | Default byte cap on `get-page`'s returned wikitext when a call omits `maxBytes`. This is a tool safety limit, not a MediaWiki restriction (`$wgMaxArticleSize` defaults to 2048 KiB) — raise it if your wiki's callers routinely need more than 20KB back without passing `maxBytes` explicitly. |
 | `$wgMcpGetPageMaxBytesCeiling` | `100000` | Hard ceiling on `get-page`'s `maxBytes` override — a single call cannot request more than this regardless of `$wgMcpGetPageDefaultMaxBytes`. |
 | `$wgMcpEditSummarySignature` | `"via MCP"` | Tag appended to every write tool's edit summary/reason (`create-page`, `update-page`, `move-page`, `delete-page`, `undelete-page`) — e.g. a caller-supplied `"Fixed typo"` becomes `"Fixed typo (via MCP)"`, and a tool's own default becomes `"Created via MCP"`. Set to `""` to disable the signature entirely: a caller-supplied summary is used as-is, and each tool's default becomes just the bare verb (e.g. `"Created"`). |
+| `$wgMcpResourceFilters` | `["MCP Resource"]` | Controls which pages `resources/list` exposes for browsing/discovery (`resources/read` is unaffected — a direct URI read still serves any page the requesting user can read, filter or not). Each entry is one of: `"**"` (every readable page, any namespace), `"*"` (every page in a content namespace), `"NamespaceName:*"` (every page in that specific namespace), or any other string (a tag name — pages carrying `{{#mcpresource:TagName}}` with a matching name). A page qualifies if it matches any entry. |
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. Route C (full OAuth 2.1, per-user attribution) is
