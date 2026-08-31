@@ -22,7 +22,7 @@ includes/Rest/            MediaWiki REST handlers (thin — parse, dispatch, res
 includes/Protocol/        JSON-RPC 2.0 + MCP envelope, error codes, version logic
 includes/Tools/           One class per tool, implementing Tool
 includes/Auth/            Bearer/OAuth verification (Phase 3)
-includes/Resources/       Wiki-page and skill ResourceProvider implementations, resources/*
+includes/Resources/       Read primitives (ResourceContent, ResourceProvider, ResourceRegistry) and WikiPageResourceProvider, resources/*
 includes/Skills/          Bundled skills/* content loader (Skill, SkillRegistry, SkillResourceProvider)
 includes/Prompts/         Static prompts/* stub (Prompt, PromptRegistry, two implementations)
 skills/                   Bundled SKILL.md content served via skills/* and resources/read
