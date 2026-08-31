@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Tests\Unit\Protocol;
 
+use MediaWiki\Extension\Mcp\Prompts\PromptRegistry;
+use MediaWiki\Extension\Mcp\Prompts\SummarizePagePrompt;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
@@ -23,6 +25,7 @@ use MediaWikiUnitTestCase;
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesListMethod
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesReadMethod
  * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\SkillsListMethod
+ * @covers \MediaWiki\Extension\Mcp\Protocol\Methods\PromptsListMethod
  */
 class DispatcherTest extends MediaWikiUnitTestCase {
 
@@ -30,11 +33,18 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 		return new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
 	}
 
+	private function newPromptRegistry(): PromptRegistry {
+		$registry = new PromptRegistry();
+		$registry->register( new SummarizePagePrompt() );
+		return $registry;
+	}
+
 	private function newDispatcher( ?ToolRegistry $toolRegistry = null ): Dispatcher {
 		return new Dispatcher(
 			$toolRegistry ?? new ToolRegistry(),
 			new ResourceRegistry(),
 			new SkillRegistry( '/nonexistent' ),
+			$this->newPromptRegistry(),
 			'2025-06-18',
 			'0.0.0-test'
 		);
@@ -133,7 +143,8 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 
 	public function testInitializeEchoesTheNegotiatedProtocolVersion(): void {
 		$dispatcher = new Dispatcher(
-			new ToolRegistry(), new ResourceRegistry(), new SkillRegistry( '/nonexistent' ), '2025-03-26', '0.0.0-test'
+			new ToolRegistry(), new ResourceRegistry(), new SkillRegistry( '/nonexistent' ),
+			$this->newPromptRegistry(), '2025-03-26', '0.0.0-test'
 		);
 		$result = $dispatcher->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
@@ -144,8 +155,8 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 
 	public function testInitializeReportsTheServerVersionItWasConstructedWith(): void {
 		$dispatcher = new Dispatcher(
-			new ToolRegistry(), new ResourceRegistry(), new SkillRegistry( '/nonexistent' ), '2025-03-26',
-			'9.9.9-injected'
+			new ToolRegistry(), new ResourceRegistry(), new SkillRegistry( '/nonexistent' ),
+			$this->newPromptRegistry(), '2025-03-26', '9.9.9-injected'
 		);
 		$result = $dispatcher->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
@@ -208,5 +219,13 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 			$this->newAuthority()
 		);
 		$this->assertSame( [ 'skills' => [] ], $result['result'] );
+	}
+
+	public function testPromptsListRoutesToPromptsListMethod(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'prompts/list', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertCount( 1, $result['result']['prompts'] );
 	}
 }

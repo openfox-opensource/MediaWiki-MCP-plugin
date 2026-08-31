@@ -8,6 +8,9 @@ use Config;
 use MediaWiki\Cache\BacklinkCacheFactory;
 use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
+use MediaWiki\Extension\Mcp\Prompts\PromptRegistry;
+use MediaWiki\Extension\Mcp\Prompts\ResearchTopicPrompt;
+use MediaWiki\Extension\Mcp\Prompts\SummarizePagePrompt;
 use MediaWiki\Extension\Mcp\Protocol\Dispatcher;
 use MediaWiki\Extension\Mcp\Protocol\ErrorCode;
 use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
@@ -278,6 +281,7 @@ final class McpPostHandler extends Handler {
 				$this->buildToolRegistry(),
 				$this->buildResourceRegistry(),
 				$this->buildSkillRegistry(),
+				$this->buildPromptRegistry(),
 				$protocolVersion,
 				$this->serverVersion
 			);
@@ -513,5 +517,12 @@ final class McpPostHandler extends Handler {
 
 	private function buildSkillRegistry(): SkillRegistry {
 		return new SkillRegistry( __DIR__ . '/../../skills' );
+	}
+
+	private function buildPromptRegistry(): PromptRegistry {
+		$registry = new PromptRegistry();
+		$registry->register( new SummarizePagePrompt() );
+		$registry->register( new ResearchTopicPrompt() );
+		return $registry;
 	}
 }

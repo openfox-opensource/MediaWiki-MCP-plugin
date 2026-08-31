@@ -4,7 +4,10 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Protocol;
 
+use MediaWiki\Extension\Mcp\Prompts\PromptRegistry;
 use MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\PromptsGetMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\PromptsListMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesListMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesReadMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\SkillsGetMethod;
@@ -26,6 +29,7 @@ final class Dispatcher {
 	private ToolRegistry $toolRegistry;
 	private ResourceRegistry $resourceRegistry;
 	private SkillRegistry $skillRegistry;
+	private PromptRegistry $promptRegistry;
 	private string $negotiatedProtocolVersion;
 	private string $serverVersion;
 
@@ -33,12 +37,14 @@ final class Dispatcher {
 		ToolRegistry $toolRegistry,
 		ResourceRegistry $resourceRegistry,
 		SkillRegistry $skillRegistry,
+		PromptRegistry $promptRegistry,
 		string $negotiatedProtocolVersion,
 		string $serverVersion
 	) {
 		$this->toolRegistry = $toolRegistry;
 		$this->resourceRegistry = $resourceRegistry;
 		$this->skillRegistry = $skillRegistry;
+		$this->promptRegistry = $promptRegistry;
 		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
 		$this->serverVersion = $serverVersion;
 	}
@@ -115,6 +121,10 @@ final class Dispatcher {
 				return ( new SkillsListMethod( $this->skillRegistry ) )->handle( $params, $authority );
 			case 'skills/get':
 				return ( new SkillsGetMethod( $this->skillRegistry ) )->handle( $params, $authority );
+			case 'prompts/list':
+				return ( new PromptsListMethod( $this->promptRegistry ) )->handle( $params, $authority );
+			case 'prompts/get':
+				return ( new PromptsGetMethod( $this->promptRegistry ) )->handle( $params, $authority );
 			default:
 				throw new RpcException( ErrorCode::METHOD_NOT_FOUND, "Method not found: $method" );
 		}
