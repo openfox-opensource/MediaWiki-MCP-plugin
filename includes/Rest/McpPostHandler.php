@@ -14,6 +14,8 @@ use MediaWiki\Extension\Mcp\Protocol\ProtocolVersion;
 use MediaWiki\Extension\Mcp\Protocol\RpcException;
 use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
 use MediaWiki\Extension\Mcp\Resources\WikiPageResourceProvider;
+use MediaWiki\Extension\Mcp\Skills\SkillRegistry;
+use MediaWiki\Extension\Mcp\Skills\SkillResourceProvider;
 use MediaWiki\Extension\Mcp\Tools\ComparePagesTool;
 use MediaWiki\Extension\Mcp\Tools\CreatePageTool;
 use MediaWiki\Extension\Mcp\Tools\DeletePageTool;
@@ -504,6 +506,11 @@ final class McpPostHandler extends Handler {
 			(array)$this->config->get( 'McpResourceFilters' ),
 			(int)$this->config->get( 'McpGetPageDefaultMaxBytes' )
 		) );
+		$registry->register( new SkillResourceProvider( $this->buildSkillRegistry() ) );
 		return $registry;
+	}
+
+	private function buildSkillRegistry(): SkillRegistry {
+		return new SkillRegistry( __DIR__ . '/../../skills' );
 	}
 }
