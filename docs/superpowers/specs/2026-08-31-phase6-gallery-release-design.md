@@ -44,7 +44,7 @@ this project's existing GitHub Releases (already automated by
 `.github/workflows/release.yml`).
 
 **Task order runs from fully-self-contained to externally-dependent.**
-Every task below except the last (§3.5) is code, config, or docs this
+Every task below except the last (§3.6) is code, config, or docs this
 repo fully controls and can verify itself. The `Extension:Mcp` page is
 the one task with an external dependency — it needs a human to paste it
 into mediawiki.org — and it should describe an extension that has already
@@ -293,13 +293,61 @@ which is correct to keep as-is):
   (already correct as of the Phase 5 branch review), which is the
   canonical version to copy from.
 
-### 3.5 `Extension:Mcp` mediawiki.org page
+### 3.5 `CHANGELOG.md`
+
+Added at the user's request during spec review — a proper user-facing
+release history was missing, and `TODO.md` isn't a substitute: it mixes
+completed work with unchecked future phases, manual-verification
+checklists, deployment runbooks, and open questions, none of which
+belongs in front of someone deciding whether to install this extension.
+`TODO.md` stays exactly as-is (explicit decision, made during spec
+review) — this is a new, separate, derived artifact, not a replacement.
+
+**Format:** [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+conventions (`## [version] - date` headers, `### Added`/`Changed`/
+`Fixed`/`Security` subsections), adapted for one thing this project's
+versioning does that a stock changelog doesn't expect: the odd/even
+beta/verified convention `README.md`'s own Releases section already
+documents. One entry per git tag, not one entry per phase — every odd
+tag is a genuine, separately downloadable GitHub Release (`release.yml`
+fires on every tag, not just even ones), so collapsing an odd/even pair
+into a single entry would silently drop a real release from the record.
+Label each entry's status inline (`(beta)` / `(live-verified)`) rather
+than inventing a new heading level for it.
+
+**Source material** — eleven tags exist today, oldest first: `0.4.0`,
+`0.5.0`, `v0.5.5`, `v0.6.0`, `v0.7.0`, `v0.7.5`, `v0.7.6`, `v0.7.7`,
+`v0.8.0`, `v0.9.0`, `v0.10.0` (`git for-each-ref refs/tags
+--sort=creatordate` gives dates and each tag's own already-written
+summary message verbatim — every tag message from `v0.6.0` onward is
+already a good changelog entry in miniature; earlier ones need slightly
+more padding from `TODO.md`'s matching phase section). Cross-reference
+each tag against `TODO.md`'s corresponding phase section for the
+detail a bare tag message compresses away (e.g. `v0.10.0`'s tag message
+doesn't mention the anonymous write-tool regression check by name the
+way `TODO.md`'s own entry does — pull that level of detail in, don't
+just copy the tag message verbatim). Phase 0/1 predate `0.4.0` (no tag) —
+give the changelog a brief untagged preamble entry or fold that history
+into `0.4.0`'s own entry rather than inventing a phantom version number
+for it; confirm which by reading `TODO.md`'s Phase 0/1 sections at
+implementation time.
+
+**Not a moving target:** this task produces the changelog for everything
+up to and including `v0.10.0` (already tagged). It does not need to stay
+open through the rest of this phase's own tasks (§3.1's fix will
+eventually ship as new tags of its own) — those get their own changelog
+entries when they're tagged, following the same convention, same as any
+future release would.
+
+### 3.6 `Extension:Mcp` mediawiki.org page
 
 Drafted last (see §2 for why), as a file in this repo
 (`docs/superpowers/mediawiki-org-extension-page-draft.wikitext`) for you
 to paste into a new `Extension:Mcp` page on mediawiki.org yourself — that
 page lives on an external wiki under your own account, which this repo
-and this project's tooling have no access to.
+and this project's tooling have no access to. Link to `CHANGELOG.md`
+(§3.5) from a "Release history" or "Changelog" section on the page,
+rather than duplicating its content there.
 
 Required sections, per the guide's actual MUST ("brief description of
 functionality," "documentation of provided hooks," "list of all
@@ -392,10 +440,10 @@ Addressed in full by §3.3.
 ### Documentation Requirements
 | Item | Status |
 | --- | --- |
-| MUST: `Extension:Mcp` page | Addressed by §3.5 |
-| MUST: proper categories | Addressed by §3.5 |
-| MUST: brief functionality description | Addressed by §3.5 |
-| MUST: document provided hooks | Vacuously satisfied — this extension provides zero hooks of its own; noted explicitly on the page (§3.5) |
+| MUST: `Extension:Mcp` page | Addressed by §3.6 |
+| MUST: proper categories | Addressed by §3.6 |
+| MUST: brief functionality description | Addressed by §3.6 |
+| MUST: document provided hooks | Vacuously satisfied — this extension provides zero hooks of its own; noted explicitly on the page (§3.6) |
 | MUST: dependency list + install instructions | Compliant via `README.md` (§3.4) and the mirrored mediawiki.org page |
 | SHOULD: compatibility policy statement | Compliant — `extension.json`'s `requires.MediaWiki` plus `AGENTS.md`'s explicit "do not use APIs added after 1.43" |
 | SHOULD: centralized config docs | Compliant — `README.md`'s Configuration table, mirrored to `extension.json`'s own `config` descriptions |
@@ -442,7 +490,11 @@ Covered above (Code Quality & Architecture, PHPUnit row).
   parameter description was actually re-read, not assumed compliant.
 - §3.4: no automated test — proofread the refreshed sections against the
   actual current feature set (Phase 3 through 5) before considering done.
-- §3.5: the draft file existing in this repo is the deliverable; actually
+- §3.5: no automated test — cross-check every entry against its actual
+  tag message and `TODO.md` section (`git for-each-ref` output is the
+  ground truth for versions and dates); done means all eleven existing
+  tags have an entry, not just the recent, easy-to-summarize ones.
+- §3.6: the draft file existing in this repo is the deliverable; actually
   publishing it to mediawiki.org is yours to do (external account), not
   something to mark done on this repo's behalf.
 
