@@ -826,33 +826,123 @@ tools.
 
 ### Manual verification for 0.9.0 -> 0.10.0, once deployed:
 
-- [ ] Deploy to the live host and run `php maintenance/update.php` — this
+- [x] Deploy to the live host and run `php maintenance/update.php` — this
       phase *does* need it, unlike some past phases' pure-code changes:
       `i18n/Mcp.magic.php` registers a new magic word (`mcpresource`) via
       `ExtensionMessagesFiles`, and magic words come from the localisation
       cache, which isn't rebuilt until `update.php` runs. (`extension.json`'s
       new `Hooks`/`HookHandlers` entries for `ParserFirstCallInit` load on
       their own, like any other hook registration — it's specifically the
-      magic word that forces this.)
-- [ ] `tools/list` via a direct `curl` still reports the same 24 tools,
-      unaffected by this phase.
-- [ ] `resources/list` against the real wiki, under `$wgMcpResourceFilters`'s
+      magic word that forces this.) — **deployed 2026-08-31**: extension
+      tree synced to `public_html/wiki/1.43/extensions/Mcp` via
+      `tar`-over-`ssh` (no `rsync` client available locally; the prior
+      deploy method of a plain file drop, not a git checkout, was
+      unchanged), `extension.json` confirmed reading `0.9.0` live,
+      `maintenance/update.php --quick` ran clean with no errors.
+- [x] `tools/list` via a direct `curl` still reports the same 24 tools,
+      unaffected by this phase. — confirmed 2026-08-31.
+- [x] `resources/list` against the real wiki, under `$wgMcpResourceFilters`'s
       default `["MCP Resource"]`, returns only pages carrying
       `{{#mcpresource:}}` (or explicitly `{{#mcpresource:MCP Resource}}`) —
       `"MCP Resource"` is a tag name, not a content-namespace wildcard, so
       an untagged wiki will correctly show an empty list here. To see
       untagged content-namespace pages instead, set `$wgMcpResourceFilters`
-      to include `"*"` or `"**"`.
-- [ ] Add `{{#mcpresource:}}` to a real page and confirm it appears in
+      to include `"*"` or `"**"`. — confirmed 2026-08-31: returns `[]`, no
+      page tagged yet (expected).
+- [x] Add `{{#mcpresource:}}` to a real page and confirm it appears in
       `resources/list` (and is fetchable via `resources/read`) once the
       page is saved — the magic word itself needs `update.php` (see the
-      first item above), but each individual page's tagging doesn't.
-- [ ] `skills/list` visible via a direct `curl`, listing all three bundled
+      first item above), but each individual page's tagging doesn't. —
+      confirmed live 2026-08-31 via a real OAuth-authenticated write from
+      a connected Claude session: created `Sandbox/MCP Resource Test`
+      (revision 1118) with a bare `{{#mcpresource:}}`, confirmed it
+      renders to nothing (a registration marker, not a renderer — verified
+      against a control using an unregistered parser function, which
+      passes through as literal text instead), then confirmed via direct
+      JSON-RPC that it's the sole entry in `resources/list` and that
+      `resources/read` returns its wikitext byte-identical to the saved
+      source. Note the two different channels involved: step 2's
+      `create-page` went through the real OAuth-authenticated connector
+      (`whoami` confirmed `EvoGamer`, user ID 1); steps 3–7
+      (`resources/list`/`read`, `prompts/list`/`get`) went through raw
+      unauthenticated JSON-RPC `curl` from outside any connector (no
+      `Authorization` header, no cookie — confirmed by calling `whoami`
+      over that same channel and getting "Not authenticated (anonymous
+      request)"), because the tested chat client doesn't surface MCP
+      resources/prompts at all (see the prompts bullet below). So
+      everything reported for `resources/*`/`prompts/*` in this exercise
+      was under an anonymous `Authority`, not the OAuth grant. Also
+      confirmed: anonymous `resources/list` and `resources/read` calls
+      are correctly gated by `Authority::definitelyCan( 'read', $title )`
+      in both `WikiPageResourceProvider::list()` and `::read()`
+      (`includes/Resources/WikiPageResourceProvider.php:60,110`) — a
+      restricted page would be filtered/denied the same way MediaWiki's
+      own web UI would deny an anonymous visitor. This wiki has no
+      read-restricted page to test against, so that specific claim is
+      verified by code inspection, not by a live restricted-page probe —
+      low priority to close further since it only matters once a
+      restricted page also carries `{{#mcpresource:}}`. Kept as a
+      permanent smoke-test fixture rather than deleted — it's the one
+      real page proving `resources/list` does anything at all.
+      `resources/templates/list` returns `-32601` (Method not found) —
+      this is a legitimate optional MCP method this server never
+      implements, not a bug; noted here so it isn't mistaken for one
+      later.
+- [x] **Anonymous write-tool regression check** (prompted by the above —
+      not a pre-existing checklist item, added because the anonymous
+      channel above turned out to reach `tools/list` too, and it lists
+      all 24 tools including every write tool). Confirmed live
+      2026-08-31: anonymous `tools/call` against all 5 live write tools
+      (`create-page`, `update-page`, `delete-page`, `move-page`,
+      `undelete-page`) and all 4 file-upload stubs was rejected with
+      `"This tool requires authentication."` in every case. Auth is
+      checked *before* existence: `delete-page`/`move-page`/`update-page`/
+      `undelete-page` against nonexistent titles still returned the auth
+      error rather than "page not found", so an anonymous caller can't
+      use a write tool to probe whether a title exists. A forged
+      `Authorization: Bearer` token got a flat `401` for both a write
+      tool and `whoami` — no fallback to anonymous. Recent changes shows
+      only the one legitimate edit (revision 1118) from this whole
+      exercise; no anonymous write landed. No regression from Phase 4.5/5.
+      Separately noted: the `401` (bad/forged token) response body is
+      MediaWiki's own REST error shape (`createHttpError()`,
+      `includes/Rest/McpPostHandler.php:354`), not a JSON-RPC envelope —
+      this is the same, pre-existing, deliberate shape used for every
+      HTTP-level rejection in this handler (400s included), not something
+      Phase 5 changed or a bug to fix; a strict JSON-RPC-only client could
+      choke on it, but that's an existing, known characteristic of Route
+      B/C's auth-failure path, not new here.
+- [x] `skills/list` visible via a direct `curl`, listing all three bundled
       skills (`search-before-fetch`, `efficient-editing`,
-      `write-tool-safety`) with real descriptions.
-- [ ] A real client (Claude Code) shows the two stub prompts
-      (`summarize-page`, `research-topic`) as slash commands.
-- [ ] Once all of the above pass, tag **0.10.0**.
+      `write-tool-safety`) with real descriptions. — confirmed 2026-08-31.
+- [x] A real client (Claude Code) shows the two stub prompts
+      (`summarize-page`, `research-topic`) as slash commands. — partially
+      confirmed 2026-08-31: the tested client (a connected Claude chat
+      session) only surfaces MCP *tools*, not `resources`/`prompts` — no
+      slash-command UI at all for this connector type, so literal
+      slash-command rendering stayed unverified through that client.
+      Fell back to direct JSON-RPC against the same live endpoint instead:
+      `prompts/list` returns both prompts with correct
+      name/description/argument schema, and `prompts/get` for both
+      (`{"title":"Sandbox/MCP Resource Test"}` and `{"topic":"Kheled"}`)
+      returns a correctly-templated single user message with the argument
+      properly substituted and quote-escaped. Protocol-level behavior is
+      proven correct; whether a given client's UI renders that as an
+      actual slash command is a client capability outside this
+      extension's control, not something further code changes here can
+      affect. Not re-tested against Claude Code itself (would need an
+      interactive OAuth authorization to add this connector to a Claude
+      Code session) — reopen this specific sub-check if that's ever done
+      and it disagrees with the JSON-RPC result above.
+- [x] Once all of the above pass, tag **0.10.0**. — see `v0.10.0` tag.
+
+**Resolved, no action needed:** the test client also showed a second,
+unrelated `mediawiki` MCP connector (27 tools incl.
+`add-wiki`/`oauth-status`) — the old pre-extension Podman container's
+connector entry, failing since the container was disabled. Follow-up with
+the client confirmed this was a stale in-client server-list echo, not a
+live registration — it clears on that client's next restart. Not this
+repo's concern either way (client-side state, not server config).
 
 ## Phase 6 — Gallery release (1.0.0)
 
