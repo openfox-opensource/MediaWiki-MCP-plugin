@@ -26,11 +26,19 @@ final class InitializeMethod {
 			'protocolVersion' => $this->negotiatedProtocolVersion,
 			'capabilities' => [
 				'tools' => [ 'listChanged' => false ],
+				'resources' => [ 'listChanged' => false, 'subscribe' => false ],
+				'prompts' => [ 'listChanged' => false ],
+				'extensions' => [
+					'io.modelcontextprotocol/skills' => [ 'directoryRead' => false ],
+				],
 			],
 			'serverInfo' => [
 				'name' => 'mediawiki-mcp',
 				'version' => $this->serverVersion,
 			],
+			'instructions' => 'This server exposes a MediaWiki wiki over MCP. Call skills/list for '
+				. 'detailed best-practice guides on using these tools well (search before fetching, '
+				. 'editing large pages efficiently, write-tool safety checks, and more).',
 		];
 	}
 }

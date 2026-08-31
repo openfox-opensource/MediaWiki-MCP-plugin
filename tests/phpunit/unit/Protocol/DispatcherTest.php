@@ -228,4 +228,27 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 		);
 		$this->assertCount( 1, $result['result']['prompts'] );
 	}
+
+	public function testInitializeAdvertisesResourcesPromptsAndSkillsCapabilities(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$capabilities = $result['result']['capabilities'];
+
+		$this->assertSame( [ 'listChanged' => false, 'subscribe' => false ], $capabilities['resources'] );
+		$this->assertSame( [ 'listChanged' => false ], $capabilities['prompts'] );
+		$this->assertSame(
+			[ 'directoryRead' => false ],
+			$capabilities['extensions']['io.modelcontextprotocol/skills']
+		);
+	}
+
+	public function testInitializeInstructionsMentionsSkillsList(): void {
+		$result = $this->newDispatcher()->dispatch(
+			[ 'jsonrpc' => '2.0', 'method' => 'initialize', 'id' => 1 ],
+			$this->newAuthority()
+		);
+		$this->assertStringContainsString( 'skills/list', $result['result']['instructions'] );
+	}
 }

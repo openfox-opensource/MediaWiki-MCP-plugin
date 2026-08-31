@@ -35,9 +35,21 @@ are fully implemented and unit/integration tested; `upload-file`,
 registered for API-discovery parity but are not yet implemented — calling
 any of them returns an error result. None of Phase 4.5's tools are yet
 live-verified (see `TODO.md`'s Phase 4.5 manual verification checklist).
-See [`PLAN.md`](PLAN.md) for the full design and phased delivery plan, and
-[`TODO.md`](TODO.md) for the detailed, checked-off exit criteria per
-phase.
+Phase 5 is code-complete as of 0.9.0, adding three new JSON-RPC method
+pairs alongside the existing 24 tools (the tool count itself is
+unchanged): `resources/list`/`resources/read` expose wiki pages as
+browsable MCP resources, filtered by `$wgMcpResourceFilters` and
+extensible per-page via a `{{#mcpresource:TagName}}` parser function any
+wiki editor can add to opt a page in without touching config;
+`skills/list`/`skills/get` serve three bundled best-practice guides
+(searching before fetching, editing large pages efficiently, write-tool
+safety) per the draft `io.modelcontextprotocol/skills` extension SEP; and
+`prompts/list`/`prompts/get` serve two hardcoded prompts
+(`summarize-page`, `research-topic`) as a stub, with no wiki-authoring
+mechanism yet. None of Phase 5 is live-verified (see `TODO.md`'s Phase 5
+manual verification checklist). See [`PLAN.md`](PLAN.md) for the full
+design and phased delivery plan, and [`TODO.md`](TODO.md) for the
+detailed, checked-off exit criteria per phase.
 
 ## Requirements
 
