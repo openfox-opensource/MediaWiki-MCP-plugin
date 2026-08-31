@@ -821,8 +821,12 @@ tools.
       Tagged `v0.9.0` at `50b3c1b`.
 - [ ] Live-verify each new method against the real wiki, then tag
       **0.10.0**.
-- [ ] Retire the Podman container (the pre-extension way of connecting
-      Claude Code to this wiki) once the above make it fully redundant.
+- [x] Retire the Podman container (the pre-extension way of connecting
+      Claude Code to this wiki) once the above make it fully redundant. —
+      disconnected and disabled 2026-08-31 (config kept around in case a
+      future client needs it for a non-OAuth fallback). Its now-stale
+      connector entry surfaced during this phase's live testing as a
+      client-side echo — see the resolved note above.
 
 ### Manual verification for 0.9.0 -> 0.10.0, once deployed:
 
