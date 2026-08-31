@@ -13,6 +13,7 @@ use MediaWikiUnitTestCase;
  * fixtures.
  *
  * @covers \MediaWiki\Extension\Mcp\Skills\SkillRegistry
+ * @covers \MediaWiki\Extension\Mcp\Skills\Skill
  */
 class BundledSkillsTest extends MediaWikiUnitTestCase {
 
