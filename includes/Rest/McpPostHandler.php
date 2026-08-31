@@ -277,6 +277,7 @@ final class McpPostHandler extends Handler {
 			$dispatcher = new Dispatcher(
 				$this->buildToolRegistry(),
 				$this->buildResourceRegistry(),
+				$this->buildSkillRegistry(),
 				$protocolVersion,
 				$this->serverVersion
 			);

@@ -7,9 +7,12 @@ namespace MediaWiki\Extension\Mcp\Protocol;
 use MediaWiki\Extension\Mcp\Protocol\Methods\InitializeMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesListMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ResourcesReadMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\SkillsGetMethod;
+use MediaWiki\Extension\Mcp\Protocol\Methods\SkillsListMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsCallMethod;
 use MediaWiki\Extension\Mcp\Protocol\Methods\ToolsListMethod;
 use MediaWiki\Extension\Mcp\Resources\ResourceRegistry;
+use MediaWiki\Extension\Mcp\Skills\SkillRegistry;
 use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
 use MediaWiki\Permissions\Authority;
 
@@ -22,17 +25,20 @@ final class Dispatcher {
 
 	private ToolRegistry $toolRegistry;
 	private ResourceRegistry $resourceRegistry;
+	private SkillRegistry $skillRegistry;
 	private string $negotiatedProtocolVersion;
 	private string $serverVersion;
 
 	public function __construct(
 		ToolRegistry $toolRegistry,
 		ResourceRegistry $resourceRegistry,
+		SkillRegistry $skillRegistry,
 		string $negotiatedProtocolVersion,
 		string $serverVersion
 	) {
 		$this->toolRegistry = $toolRegistry;
 		$this->resourceRegistry = $resourceRegistry;
+		$this->skillRegistry = $skillRegistry;
 		$this->negotiatedProtocolVersion = $negotiatedProtocolVersion;
 		$this->serverVersion = $serverVersion;
 	}
@@ -105,6 +111,10 @@ final class Dispatcher {
 				return ( new ResourcesListMethod( $this->resourceRegistry ) )->handle( $params, $authority );
 			case 'resources/read':
 				return ( new ResourcesReadMethod( $this->resourceRegistry ) )->handle( $params, $authority );
+			case 'skills/list':
+				return ( new SkillsListMethod( $this->skillRegistry ) )->handle( $params, $authority );
+			case 'skills/get':
+				return ( new SkillsGetMethod( $this->skillRegistry ) )->handle( $params, $authority );
 			default:
 				throw new RpcException( ErrorCode::METHOD_NOT_FOUND, "Method not found: $method" );
 		}
