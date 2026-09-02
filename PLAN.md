@@ -112,6 +112,18 @@ sessions entirely and adds `server/discover`. Structure the dispatcher so
 protocol-version-specific behaviour lives in one place, not scattered through
 the tool code.
 
+**On this extension's minimal message surface:** `i18n/en.json` has
+exactly one real message key (`mcp-desc`, the `Special:Version`
+description), already mirrored 1:1 in `qqq.json`. This is deliberate,
+not incomplete: nearly everything else a caller sees — tool names,
+tool/parameter descriptions, JSON-RPC error text — is MCP protocol
+content consumed by an LLM client, not wiki UI chrome rendered to a
+human visitor, so `wfMessage()`'s translation machinery doesn't apply to
+it the way it would to a normal extension's interface strings. `mcp-desc`
+is the one genuine exception, since `Special:Version` *is* rendered wiki
+UI. See `docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md`
+§3.3 for the full reasoning.
+
 ## 5. Authentication strategy
 
 Three viable routes, in the order they should be attempted. This is the part of
