@@ -34,11 +34,11 @@ final class RequestAuthenticator {
 		$configuredToken = $this->config->get( 'McpBearerToken' );
 		if ( !is_string( $configuredToken ) || $configuredToken === '' ) {
 			// Route B not configured: bearer auth is off, ignore any header.
-			return AuthenticationOutcome::success( $fallback );
+			return AuthenticationOutcome::success( $fallback, false );
 		}
 
 		if ( $authorizationHeader === null || $authorizationHeader === '' ) {
-			return AuthenticationOutcome::success( $fallback );
+			return AuthenticationOutcome::success( $fallback, false );
 		}
 
 		if ( !preg_match( '/^Bearer\s+(.+)$/i', $authorizationHeader, $matches ) ) {
@@ -71,6 +71,6 @@ final class RequestAuthenticator {
 			);
 		}
 
-		return AuthenticationOutcome::success( $serviceUser );
+		return AuthenticationOutcome::success( $serviceUser, true );
 	}
 }

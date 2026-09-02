@@ -133,6 +133,26 @@ click Add.
 - **Mitigations:** hard rate limit per IP; strict result-size caps; read-only
   tools only; log every call.
 
+**2026-08-31 correction:** the "writes impossible" cons item above stated
+intent, not enforcement — Phase 3's `WriteTool` gate
+(`ToolsCallMethod::handle()`) checked only `Authority::isRegistered()`,
+which a registered user's ordinary cookie session satisfies just as well
+as Route B or Route C's explicit credentials. Route A was therefore
+capable of writes all along for any logged-in user, with no CSRF
+protection: `McpPostHandler` never overrides `Handler::
+requireSafeAgainstCsrf()` (framework default `false`), and Route B's
+custom bearer token isn't a registered `SessionProvider` the framework
+gate could safely apply to anyway (flipping it on would reject every
+Route B request before this extension's own auth logic even runs — see
+`docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md`
+§3.1 for the full analysis). Fixed by re-establishing this section's
+original intent explicitly in code: `AuthenticationOutcome` now carries
+an `isExplicitlyAuthenticated` flag alongside the `Authority`, `false`
+for both of Route A's fallback paths and `true` for Route B/C, and
+`ToolsCallMethod`'s `WriteTool` gate requires it. Route A stays exactly
+as capable for reads as this section always intended — only the
+accidental write capability is closed.
+
 ### Route B — static bearer via a shared secret (shipped 0.5.0; installs without Extension:OAuth only)
 
 A single shared secret (`$wgMcpBearerToken`) mapped to one configured service

@@ -975,6 +975,87 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertCount( 24, $body['result']['tools'] );
 	}
 
+	public function testAmbientSessionCannotCallWriteToolEvenWhenRegistered(): void {
+		// The actual CSRF fix, exercised through the full HTTP handler
+		// stack: an ordinary registered user's cookie session, with no
+		// bearer token and no OAuth, must not be able to call a write
+		// tool — only reads. See PLAN.md §5 and this project's Phase 6
+		// design spec §3.1.
+		$session = $this->newSessionFromIp( '10.0.4.5' );
+		$registered = new SimpleAuthority( new UserIdentityValue( 7, 'RegisteredNoToken' ), [] );
+
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [
+				'jsonrpc' => '2.0',
+				'method' => 'tools/call',
+				'id' => 1,
+				'params' => [ 'name' => 'create-page', 'arguments' => [ 'title' => 'X', 'content' => 'Y' ] ],
+			] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			$registered,
+			$session
+		);
+
+		$this->assertSame( 200, $response->getStatusCode() );
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertTrue( $body['result']['isError'] );
+		$this->assertStringContainsString( 'authentication', $body['result']['content'][0]['text'] );
+	}
+
+	public function testExplicitRouteBAuthenticationCanReachAWriteTool(): void {
+		// The other half of the fix: Route B's real, explicit bearer
+		// token must still work exactly as before — this doesn't get
+		// past the gate only to fail on the write itself (services are
+		// bare mocks here), it proves the gate itself let it through.
+		$session = $this->newSessionFromIp( '10.0.4.6' );
+		$serviceUser = $this->createMock( \MediaWiki\User\User::class );
+		$serviceUser->method( 'isRegistered' )->willReturn( true );
+		$userFactory = $this->createMock( UserFactory::class );
+		$userFactory->method( 'newFromName' )->willReturn( $serviceUser );
+		$requestAuthenticator = new RequestAuthenticator(
+			new HashConfig( [ 'McpBearerToken' => 'secret', 'McpServiceUsername' => 'McpBot' ] ),
+			$userFactory
+		);
+
+		$request = new RequestData( [
+			'method' => 'POST',
+			'headers' => [
+				'Content-Type' => 'application/json',
+				'Authorization' => 'Bearer secret',
+			],
+			'bodyContents' => json_encode( [
+				'jsonrpc' => '2.0',
+				'method' => 'tools/call',
+				'id' => 1,
+				'params' => [ 'name' => 'create-page', 'arguments' => [ 'title' => 'X', 'content' => 'Y' ] ],
+			] ),
+		] );
+
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, $requestAuthenticator ),
+			$request,
+			[],
+			[],
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'AmbientAnon' ), [] ),
+			$session
+		);
+
+		$body = json_decode( (string)$response->getBody(), true );
+		$this->assertStringNotContainsString( 'requires authentication', $body['result']['content'][0]['text'] );
+	}
+
 	public function testToolsListAnnotatesEveryToolWithReadOnlyAndOpenWorldHints(): void {
 		$request = new RequestData( [
 			'method' => 'POST',

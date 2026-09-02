@@ -52,6 +52,9 @@ final class Dispatcher {
 	/**
 	 * @param array $decoded The decoded JSON-RPC request object (never a batch array — the caller rejects those).
 	 * @param Authority $authority The requesting user.
+	 * @param bool $isExplicitlyAuthenticated True only for Route B/C's
+	 *   explicit credentials, false for Route A's ambient session — see
+	 *   ToolsCallMethod's WriteTool gate.
 	 * @return array|null The response payload, minus the "jsonrpc" key
 	 *   (i.e. ['id' => ..., 'result' => ...]), or null if this envelope
 	 *   needs only a 202 Accepted with no body — a notification, or a
@@ -59,7 +62,7 @@ final class Dispatcher {
 	 * @throws RpcException on a malformed envelope, unknown method, or
 	 *   invalid params.
 	 */
-	public function dispatch( array $decoded, Authority $authority ): ?array {
+	public function dispatch( array $decoded, Authority $authority, bool $isExplicitlyAuthenticated = false ): ?array {
 		if ( ( $decoded['jsonrpc'] ?? null ) !== '2.0' ) {
 			throw new RpcException( ErrorCode::INVALID_REQUEST, 'Missing or invalid "jsonrpc" version' );
 		}
@@ -86,7 +89,7 @@ final class Dispatcher {
 		// notification omits the key entirely.
 		$isNotification = !array_key_exists( 'id', $decoded );
 
-		$result = $this->call( $method, $params, $authority );
+		$result = $this->call( $method, $params, $authority, $isExplicitlyAuthenticated );
 
 		if ( $isNotification ) {
 			return null;
@@ -98,7 +101,12 @@ final class Dispatcher {
 		];
 	}
 
-	private function call( string $method, array $params, Authority $authority ): array {
+	private function call(
+		string $method,
+		array $params,
+		Authority $authority,
+		bool $isExplicitlyAuthenticated
+	): array {
 		switch ( $method ) {
 			case 'initialize':
 				$initializeMethod = new InitializeMethod( $this->negotiatedProtocolVersion, $this->serverVersion );
@@ -112,7 +120,8 @@ final class Dispatcher {
 			case 'tools/list':
 				return ( new ToolsListMethod( $this->toolRegistry ) )->handle( $params, $authority );
 			case 'tools/call':
-				return ( new ToolsCallMethod( $this->toolRegistry ) )->handle( $params, $authority );
+				return ( new ToolsCallMethod( $this->toolRegistry ) )
+					->handle( $params, $authority, $isExplicitlyAuthenticated );
 			case 'resources/list':
 				return ( new ResourcesListMethod( $this->resourceRegistry ) )->handle( $params, $authority );
 			case 'resources/read':

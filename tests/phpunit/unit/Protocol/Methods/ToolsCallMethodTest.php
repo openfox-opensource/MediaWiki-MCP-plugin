@@ -47,7 +47,7 @@ class ToolsCallMethodTest extends MediaWikiUnitTestCase {
 		$method = new ToolsCallMethod( $this->registryWithWriteTool() );
 		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, 'Anon' ), [] );
 
-		$result = $method->handle( [ 'name' => 'fake-write', 'arguments' => [] ], $anonymous );
+		$result = $method->handle( [ 'name' => 'fake-write', 'arguments' => [] ], $anonymous, true );
 
 		$this->assertTrue( $result['isError'] );
 		$this->assertStringContainsString( 'authentication', $result['content'][0]['text'] );
@@ -57,9 +57,23 @@ class ToolsCallMethodTest extends MediaWikiUnitTestCase {
 		$method = new ToolsCallMethod( $this->registryWithWriteTool() );
 		$registered = new SimpleAuthority( new UserIdentityValue( 1, 'RegisteredUser' ), [] );
 
-		$result = $method->handle( [ 'name' => 'fake-write', 'arguments' => [] ], $registered );
+		$result = $method->handle( [ 'name' => 'fake-write', 'arguments' => [] ], $registered, true );
 
 		$this->assertFalse( $result['isError'] );
 		$this->assertSame( 'wrote it', $result['content'][0]['text'] );
+	}
+
+	public function testRegisteredButAmbientAuthorityIsRefusedForAWriteTool(): void {
+		// The actual CSRF fix: a registered user's Route A ambient/cookie
+		// session must not be enough to authorize a write, only Route B/C's
+		// explicit credentials — see PLAN.md §5 and this project's Phase 6
+		// design spec §3.1.
+		$method = new ToolsCallMethod( $this->registryWithWriteTool() );
+		$registered = new SimpleAuthority( new UserIdentityValue( 1, 'RegisteredUser' ), [] );
+
+		$result = $method->handle( [ 'name' => 'fake-write', 'arguments' => [] ], $registered, false );
+
+		$this->assertTrue( $result['isError'] );
+		$this->assertStringContainsString( 'authentication', $result['content'][0]['text'] );
 	}
 }

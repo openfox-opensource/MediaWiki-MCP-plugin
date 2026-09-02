@@ -28,7 +28,7 @@ final class ToolsCallMethod {
 		$this->toolRegistry = $toolRegistry;
 	}
 
-	public function handle( array $params, Authority $authority ): array {
+	public function handle( array $params, Authority $authority, bool $isExplicitlyAuthenticated ): array {
 		$name = $params['name'] ?? null;
 		if ( !is_string( $name ) || $name === '' ) {
 			throw new RpcException( ErrorCode::INVALID_PARAMS, 'Missing or invalid "name" parameter' );
@@ -45,7 +45,7 @@ final class ToolsCallMethod {
 
 		$tool = $this->toolRegistry->get( $name );
 
-		if ( $tool instanceof WriteTool && !$authority->isRegistered() ) {
+		if ( $tool instanceof WriteTool && ( !$authority->isRegistered() || !$isExplicitlyAuthenticated ) ) {
 			return ToolResult::error( 'This tool requires authentication.' )->toArray();
 		}
 

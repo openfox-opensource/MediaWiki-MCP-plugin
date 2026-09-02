@@ -16,11 +16,19 @@ class AuthenticationOutcomeTest extends MediaWikiUnitTestCase {
 
 	public function testSuccessCarriesTheAuthorityAndNoFailureReason(): void {
 		$authority = new SimpleAuthority( new UserIdentityValue( 1, 'Test' ), [] );
-		$outcome = AuthenticationOutcome::success( $authority );
+		$outcome = AuthenticationOutcome::success( $authority, true );
 
 		$this->assertSame( $authority, $outcome->getAuthority() );
 		$this->assertNull( $outcome->getFailureReason() );
 		$this->assertNull( $outcome->getFailureDetail() );
+		$this->assertTrue( $outcome->isExplicitlyAuthenticated() );
+	}
+
+	public function testSuccessCanCarryAnAmbientNonExplicitAuthority(): void {
+		$authority = new SimpleAuthority( new UserIdentityValue( 1, 'Test' ), [] );
+		$outcome = AuthenticationOutcome::success( $authority, false );
+
+		$this->assertFalse( $outcome->isExplicitlyAuthenticated() );
 	}
 
 	public function testFailureWithDetailCarriesBothAndNoAuthority(): void {
