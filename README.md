@@ -101,9 +101,17 @@ There is no Wikimedia extension registry listing yet, so install manually.
    npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
      --transport http --method tools/list
    ```
-6. **Add it as a Claude custom connector** using that same URL
-   (`https://<your-wiki>/rest.php/mcp/v0`) — no OAuth setup needed yet,
-   since authentication lands in Phase 3.
+6. **Set up authentication for write access** (optional — skip this if
+   you only need read-only tools). A fresh install is read-only until
+   you configure one of:
+   - **Route C (recommended if your wiki already has `Extension:OAuth`
+     installed)** — auto-detected, no extra config needed here; see
+     [Configuration](#configuration) below for the OAuth-specific notes.
+   - **Route B** — set `$wgMcpBearerToken` and `$wgMcpServiceUsername`
+     in `LocalSettings.php` (see the [Configuration](#configuration)
+     table for both).
+7. **Add it as a Claude custom connector** using that same URL
+   (`https://<your-wiki>/rest.php/mcp/v0`).
 
 No `LocalSettings.php` fragments, tokens, or secrets ship with the
 extension or belong in this repository — see [Configuration](#configuration)
@@ -112,11 +120,15 @@ below for what's actually available to set.
 ## Layout
 
 ```
-extension.json            Manifest. Routes declared here.
-includes/Rest/             MediaWiki REST handlers
-includes/Protocol/         JSON-RPC 2.0 + MCP envelope, error codes, version logic
+extension.json              Manifest. Routes declared here.
+includes/Rest/              MediaWiki REST handlers
+includes/Protocol/          JSON-RPC 2.0 + MCP envelope, error codes, version logic
 includes/Tools/             One class per tool
-includes/Auth/              Bearer/OAuth verification (Phase 3)
+includes/Auth/              Bearer/OAuth verification
+includes/Resources/         Read primitives and WikiPageResourceProvider, resources/*
+includes/Skills/            Bundled skills/* content loader
+includes/Prompts/           Static prompts/* stub
+skills/                     Bundled SKILL.md content served via skills/* and resources/read
 i18n/                       en.json / qqq.json
 tests/phpunit/unit/         Pure logic tests
 tests/phpunit/integration/  Tests touching MediaWikiServices
