@@ -276,6 +276,7 @@ final class McpPostHandler extends Handler {
 			return $response;
 		}
 		$authority = $outcome->getAuthority();
+		$isExplicitlyAuthenticated = $outcome->isExplicitlyAuthenticated();
 
 		try {
 			$dispatcher = new Dispatcher(
@@ -286,7 +287,7 @@ final class McpPostHandler extends Handler {
 				$protocolVersion,
 				$this->serverVersion
 			);
-			$result = $dispatcher->dispatch( $decoded, $authority );
+			$result = $dispatcher->dispatch( $decoded, $authority, $isExplicitlyAuthenticated );
 		} catch ( RpcException $e ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			return $this->rpcErrorResponse( $e, $id );
@@ -425,7 +426,7 @@ final class McpPostHandler extends Handler {
 			);
 		}
 
-		return AuthenticationOutcome::success( $authority );
+		return AuthenticationOutcome::success( $authority, $isOAuthSession );
 	}
 
 	private function isAllowedOrigin( string $origin ): bool {

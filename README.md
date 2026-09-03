@@ -5,8 +5,10 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–3 complete and live-verified; Phase 4 is code-complete
-as of 0.7.0. Read-only tools (`get-page`, `search-page`,
+**Status:** Phases 0–3 complete and live-verified; Phase 4.5 is
+live-verified as of 0.8.0, and six of Phase 4's own tools remain
+deliberately unverified as of that tag (see below). Read-only tools
+(`get-page`, `search-page`,
 `search-page-by-prefix`, `get-page-history`, `get-revision`,
 `get-category-members`) are deployed and working against a real MediaWiki
 1.43 site, confirmed end-to-end from the Claude mobile app. Hardening (rate
@@ -25,17 +27,25 @@ Route B and `Extension:OAuth` cannot coexist on the same wiki — see
 [`PLAN.md`](PLAN.md#5-authentication-strategy) for why. Phase 4 brings the
 tool count from 8 to 16, adding `get-site-info`, `get-pages`,
 `get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
-`whoami`, and the write tool `move-page` — unit/integration tested and
-phpcs clean, not yet live-verified (see `TODO.md`'s 0.7.0 → 0.8.0 manual
-verification checklist). Phase 4.5 is code-complete as of 0.7.5, bringing
-the tool count from 16 to 24: the read-only file tools `get-file` and
-`get-file-data`, plus the write tools `delete-page` and `undelete-page`,
-are fully implemented and unit/integration tested; `upload-file`,
-`upload-file-from-url`, `update-file`, and `update-file-from-url` are
-registered for API-discovery parity but are not yet implemented — calling
-any of them returns an error result. None of Phase 4.5's tools are yet
-live-verified (see `TODO.md`'s Phase 4.5 manual verification checklist).
-Phase 5 is live-verified as of 0.10.0, adding three new JSON-RPC method
+`whoami`, and the write tool `move-page` — unit/integration tested, phpcs
+clean, and partially confirmed live (`get-site-info`, `parse-wikitext`'s
+anonymous-caller path, `whoami`'s anonymous-request response); six of
+these tools — `get-pages`, `get-recent-changes`, `get-links-here`,
+`compare-pages`, `parse-wikitext`'s template-rendering, and `move-page`
+— were deliberately left unverified when `v0.8.0` was tagged (an
+explicit operator decision, not an oversight — see `TODO.md`'s Phase 4
+section) and still are. Phase
+4.5 is live-verified as of 0.8.0: the tool count moves from 16 to 24, the
+read-only file tools `get-file` and `get-file-data`, plus the write
+tools `delete-page` and `undelete-page`, are fully implemented,
+unit/integration tested, and confirmed against a real wiki;
+`upload-file`, `upload-file-from-url`, `update-file`, and
+`update-file-from-url` are registered for API-discovery parity but are
+not yet implemented — calling any of them returns an error result. See
+`CHANGELOG.md`'s `[0.8.0]` entry and `TODO.md`'s "0.7.0 → 0.8.0" /
+"0.7.5 → 0.8.0" manual verification checklists for what was confirmed
+and what's still open. Phase 5 is live-verified as of 0.10.0, adding
+three new JSON-RPC method
 pairs alongside the existing 24 tools (the tool count itself is
 unchanged): `resources/list`/`resources/read` expose wiki pages as
 browsable MCP resources — `resources/list` filtered by
@@ -101,9 +111,17 @@ There is no Wikimedia extension registry listing yet, so install manually.
    npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
      --transport http --method tools/list
    ```
-6. **Add it as a Claude custom connector** using that same URL
-   (`https://<your-wiki>/rest.php/mcp/v0`) — no OAuth setup needed yet,
-   since authentication lands in Phase 3.
+6. **Set up authentication for write access** (optional — skip this if
+   you only need read-only tools). A fresh install is read-only until
+   you configure one of:
+   - **Route C (recommended if your wiki already has `Extension:OAuth`
+     installed)** — auto-detected, no extra config needed here; see
+     [Configuration](#configuration) below for the OAuth-specific notes.
+   - **Route B** — set `$wgMcpBearerToken` and `$wgMcpServiceUsername`
+     in `LocalSettings.php` (see the [Configuration](#configuration)
+     table for both).
+7. **Add it as a Claude custom connector** using that same URL
+   (`https://<your-wiki>/rest.php/mcp/v0`).
 
 No `LocalSettings.php` fragments, tokens, or secrets ship with the
 extension or belong in this repository — see [Configuration](#configuration)
@@ -112,11 +130,15 @@ below for what's actually available to set.
 ## Layout
 
 ```
-extension.json            Manifest. Routes declared here.
-includes/Rest/             MediaWiki REST handlers
-includes/Protocol/         JSON-RPC 2.0 + MCP envelope, error codes, version logic
+extension.json              Manifest. Routes declared here.
+includes/Rest/              MediaWiki REST handlers
+includes/Protocol/          JSON-RPC 2.0 + MCP envelope, error codes, version logic
 includes/Tools/             One class per tool
-includes/Auth/              Bearer/OAuth verification (Phase 3)
+includes/Auth/              Bearer/OAuth verification
+includes/Resources/         Read primitives and WikiPageResourceProvider, resources/*
+includes/Skills/            Bundled skills/* content loader
+includes/Prompts/           Static prompts/* stub
+skills/                     Bundled SKILL.md content served via skills/* and resources/read
 i18n/                       en.json / qqq.json
 tests/phpunit/unit/         Pure logic tests
 tests/phpunit/integration/  Tests touching MediaWikiServices
@@ -176,7 +198,11 @@ substantive addition to that same not-yet-verified phase, not just a
 hotfix — `0.5.5` is Route C's OAuth support, added after `0.5.0`'s Route B
 turned out incompatible with this particular wiki. On an even
 (already-verified) minor, patch releases are reserved for hotfixes only.
-Pushing a tag triggers
+That said, this is a minor-level convention: an individual patch under an
+odd minor can itself end up live-verified before that minor's own
+live-verified companion ships (see `0.7.6`/`0.7.7` in `CHANGELOG.md`) —
+each release's own `(beta)`/`(live-verified)` label in `CHANGELOG.md` is
+authoritative. Pushing a tag triggers
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which zips
 the extension and publishes it as a GitHub Release.
 

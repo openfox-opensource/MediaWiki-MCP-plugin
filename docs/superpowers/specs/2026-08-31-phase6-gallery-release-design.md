@@ -482,7 +482,15 @@ Covered above (Code Quality & Architecture, PHPUnit row).
   (an ambient-session request — i.e. one with no `Authorization` header —
   against a write tool should get the same `"This tool requires
   authentication."` result it already gets for a fully anonymous
-  request) once deployed.
+  request) once deployed. Also live-verify that a Route C
+  (OAuth)-authorized write (e.g. `update-page`) still succeeds — the fix
+  relies on a hard `instanceof \MediaWiki\Extension\OAuth\SessionProvider`
+  check (`includes/Rest/McpPostHandler.php` around lines 419-420) that
+  this repo can't fully exercise from source alone, since
+  `Extension:OAuth` isn't vendored in this repo's
+  `mediawiki-core/extensions/`; a false negative here (OAuth writes
+  silently breaking) is exactly the kind of regression only a live check
+  would catch.
 - §3.2: confirm the new workflow actually runs and goes green on a real
   PR before merging it (not just reading the YAML).
 - §3.3: no new automated test — this is an audit-and-document task;

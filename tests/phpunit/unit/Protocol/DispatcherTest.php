@@ -196,6 +196,47 @@ class DispatcherTest extends MediaWikiUnitTestCase {
 		);
 	}
 
+	public function testExplicitlyAuthenticatedFlagReachesToolsCallMethod(): void {
+		$tool = new class implements \MediaWiki\Extension\Mcp\Tools\Tool, \MediaWiki\Extension\Mcp\Tools\WriteTool {
+			public function getName(): string {
+				return 'fake-write';
+			}
+
+			public function getDescription(): string {
+				return 'A fake write tool for testing.';
+			}
+
+			public function getInputSchema(): array {
+				return [ 'type' => 'object' ];
+			}
+
+			public function execute(
+				array $arguments,
+				Authority $authority
+			): \MediaWiki\Extension\Mcp\Tools\ToolResult {
+				return \MediaWiki\Extension\Mcp\Tools\ToolResult::text( 'wrote it' );
+			}
+		};
+		$toolRegistry = new ToolRegistry();
+		$toolRegistry->register( $tool );
+		$dispatcher = new Dispatcher(
+			$toolRegistry, new ResourceRegistry(), new SkillRegistry( '/nonexistent' ),
+			$this->newPromptRegistry(), '2025-06-18', '0.0.0-test'
+		);
+		$registered = new SimpleAuthority( new UserIdentityValue( 1, 'RegisteredUser' ), [] );
+
+		$request = [ 'jsonrpc' => '2.0', 'method' => 'tools/call', 'id' => 1,
+			'params' => [ 'name' => 'fake-write', 'arguments' => [] ] ];
+
+		// Default (false, ambient) — refused.
+		$ambientResult = $dispatcher->dispatch( $request, $registered );
+		$this->assertTrue( $ambientResult['result']['isError'] );
+
+		// Explicit true — succeeds.
+		$explicitResult = $dispatcher->dispatch( $request, $registered, true );
+		$this->assertFalse( $explicitResult['result']['isError'] );
+	}
+
 	public function testResourcesListRoutesToResourcesListMethod(): void {
 		$result = $this->newDispatcher()->dispatch(
 			[ 'jsonrpc' => '2.0', 'method' => 'resources/list', 'id' => 1 ],

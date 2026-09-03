@@ -112,6 +112,18 @@ sessions entirely and adds `server/discover`. Structure the dispatcher so
 protocol-version-specific behaviour lives in one place, not scattered through
 the tool code.
 
+**On this extension's minimal message surface:** `i18n/en.json` has
+exactly one real message key (`mcp-desc`, the `Special:Version`
+description), already mirrored 1:1 in `qqq.json`. This is deliberate,
+not incomplete: nearly everything else a caller sees — tool names,
+tool/parameter descriptions, JSON-RPC error text — is MCP protocol
+content consumed by an LLM client, not wiki UI chrome rendered to a
+human visitor, so `wfMessage()`'s translation machinery doesn't apply to
+it the way it would to a normal extension's interface strings. `mcp-desc`
+is the one genuine exception, since `Special:Version` *is* rendered wiki
+UI. See `docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md`
+§3.3 for the full reasoning.
+
 ## 5. Authentication strategy
 
 Three viable routes, in the order they should be attempted. This is the part of
@@ -132,6 +144,26 @@ click Add.
   individual plan.
 - **Mitigations:** hard rate limit per IP; strict result-size caps; read-only
   tools only; log every call.
+
+**2026-08-31 correction:** the "writes impossible" cons item above stated
+intent, not enforcement — Phase 3's `WriteTool` gate
+(`ToolsCallMethod::handle()`) checked only `Authority::isRegistered()`,
+which a registered user's ordinary cookie session satisfies just as well
+as Route B or Route C's explicit credentials. Route A was therefore
+capable of writes all along for any logged-in user, with no CSRF
+protection: `McpPostHandler` never overrides `Handler::
+requireSafeAgainstCsrf()` (framework default `false`), and Route B's
+custom bearer token isn't a registered `SessionProvider` the framework
+gate could safely apply to anyway (flipping it on would reject every
+Route B request before this extension's own auth logic even runs — see
+`docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md`
+§3.1 for the full analysis). Fixed by re-establishing this section's
+original intent explicitly in code: `AuthenticationOutcome` now carries
+an `isExplicitlyAuthenticated` flag alongside the `Authority`, `false`
+for both of Route A's fallback paths and `true` for Route B/C, and
+`ToolsCallMethod`'s `WriteTool` gate requires it. Route A stays exactly
+as capable for reads as this section always intended — only the
+accidental write capability is closed.
 
 ### Route B — static bearer via a shared secret (shipped 0.5.0; installs without Extension:OAuth only)
 

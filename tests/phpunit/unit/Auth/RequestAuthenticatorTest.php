@@ -38,16 +38,26 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$authenticator = $this->newAuthenticator( '', '' );
 		$fallback = $this->fallback();
 
-		$this->assertSame( $fallback, $authenticator->authenticate( 'Bearer anything', $fallback )->getAuthority() );
-		$this->assertSame( $fallback, $authenticator->authenticate( null, $fallback )->getAuthority() );
+		$outcome1 = $authenticator->authenticate( 'Bearer anything', $fallback );
+		$this->assertSame( $fallback, $outcome1->getAuthority() );
+		$this->assertFalse( $outcome1->isExplicitlyAuthenticated() );
+
+		$outcome2 = $authenticator->authenticate( null, $fallback );
+		$this->assertSame( $fallback, $outcome2->getAuthority() );
+		$this->assertFalse( $outcome2->isExplicitlyAuthenticated() );
 	}
 
 	public function testNoHeaderReturnsFallback(): void {
 		$authenticator = $this->newAuthenticator( 'secret', 'McpBot' );
 		$fallback = $this->fallback();
 
-		$this->assertSame( $fallback, $authenticator->authenticate( null, $fallback )->getAuthority() );
-		$this->assertSame( $fallback, $authenticator->authenticate( '', $fallback )->getAuthority() );
+		$outcome1 = $authenticator->authenticate( null, $fallback );
+		$this->assertSame( $fallback, $outcome1->getAuthority() );
+		$this->assertFalse( $outcome1->isExplicitlyAuthenticated() );
+
+		$outcome2 = $authenticator->authenticate( '', $fallback );
+		$this->assertSame( $fallback, $outcome2->getAuthority() );
+		$this->assertFalse( $outcome2->isExplicitlyAuthenticated() );
 	}
 
 	public function testMalformedHeaderIsRejectedWithMalformedHeaderReason(): void {
@@ -130,6 +140,7 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$outcome = $authenticator->authenticate( 'Bearer secret', $this->fallback() );
 		$this->assertSame( $serviceUser, $outcome->getAuthority() );
 		$this->assertNull( $outcome->getFailureReason() );
+		$this->assertTrue( $outcome->isExplicitlyAuthenticated() );
 	}
 
 	public function testCaseInsensitiveBearerScheme(): void {
@@ -139,9 +150,8 @@ class RequestAuthenticatorTest extends MediaWikiUnitTestCase {
 		$userFactory->method( 'newFromName' )->willReturn( $serviceUser );
 		$authenticator = $this->newAuthenticator( 'secret', 'McpBot', $userFactory );
 
-		$this->assertSame(
-			$serviceUser,
-			$authenticator->authenticate( 'bearer secret', $this->fallback() )->getAuthority()
-		);
+		$outcome = $authenticator->authenticate( 'bearer secret', $this->fallback() );
+		$this->assertSame( $serviceUser, $outcome->getAuthority() );
+		$this->assertTrue( $outcome->isExplicitlyAuthenticated() );
 	}
 }
