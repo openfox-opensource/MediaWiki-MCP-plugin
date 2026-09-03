@@ -1,10 +1,21 @@
 <!--
 Draft for a new mediawiki.org page at Extension:Mcp — paste everything
-below this comment block in as the page's wikitext, then delete this
-comment (mediawiki.org pages don't carry meta-notes). Research sourcing
-for every value/param choice below is in this repo's
+below this comment block in as the page's wikitext, then delete both
+HTML comment blocks in this file (this one, and the second one further
+down explaining the auto-categorization mechanism) — mediawiki.org pages
+don't carry meta-notes, and the page isn't clean if either survives.
+Research sourcing for every value/param choice below is in this repo's
 docs/superpowers/sdd/2026-08-31-phase6-gallery-release/task-6-report.md,
 not duplicated here.
+
+Before pasting: this draft pins a specific `version` and `update` date in
+the {{Extension}} infobox below, and the "Release history" section's body
+prose also names a specific "latest tag at time of writing" (currently
+v0.10.0) and explains the infobox version in terms of it. Double-check
+all of these — the infobox fields and the body-prose mentions — against
+the latest git tag (`git tag --sort=-creatordate | head -1` or the repo's
+Releases page) and refresh them if this branch has been superseded by a
+newer tag by the time you actually publish.
 -->
 {{Extension
 | name            = Mcp

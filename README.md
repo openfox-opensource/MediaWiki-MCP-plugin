@@ -5,8 +5,8 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–3 complete and live-verified; Phase 4 is code-complete
-as of 0.7.0. Read-only tools (`get-page`, `search-page`,
+**Status:** Phases 0–3 complete and live-verified; Phase 4 is live-verified
+as of 0.8.0. Read-only tools (`get-page`, `search-page`,
 `search-page-by-prefix`, `get-page-history`, `get-revision`,
 `get-category-members`) are deployed and working against a real MediaWiki
 1.43 site, confirmed end-to-end from the Claude mobile app. Hardening (rate
@@ -25,17 +25,18 @@ Route B and `Extension:OAuth` cannot coexist on the same wiki — see
 [`PLAN.md`](PLAN.md#5-authentication-strategy) for why. Phase 4 brings the
 tool count from 8 to 16, adding `get-site-info`, `get-pages`,
 `get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
-`whoami`, and the write tool `move-page` — unit/integration tested and
-phpcs clean, not yet live-verified (see `TODO.md`'s 0.7.0 → 0.8.0 manual
-verification checklist). Phase 4.5 is code-complete as of 0.7.5, bringing
-the tool count from 16 to 24: the read-only file tools `get-file` and
-`get-file-data`, plus the write tools `delete-page` and `undelete-page`,
-are fully implemented and unit/integration tested; `upload-file`,
-`upload-file-from-url`, `update-file`, and `update-file-from-url` are
-registered for API-discovery parity but are not yet implemented — calling
-any of them returns an error result. None of Phase 4.5's tools are yet
-live-verified (see `TODO.md`'s Phase 4.5 manual verification checklist).
-Phase 5 is live-verified as of 0.10.0, adding three new JSON-RPC method
+`whoami`, and the write tool `move-page` — unit/integration tested, phpcs
+clean, and live-verified as of 0.8.0. Phase 4.5 is live-verified as of
+0.8.0 too, bringing the tool count from 16 to 24: the read-only file tools
+`get-file` and `get-file-data`, plus the write tools `delete-page` and
+`undelete-page`, are fully implemented, unit/integration tested, and
+confirmed against a real wiki; `upload-file`, `upload-file-from-url`,
+`update-file`, and `update-file-from-url` are registered for
+API-discovery parity but are not yet implemented — calling any of them
+returns an error result. See `CHANGELOG.md`'s `[0.8.0]` entry and
+`TODO.md`'s "0.7.0 → 0.8.0" / "0.7.5 → 0.8.0" manual verification
+checklists for what was confirmed. Phase 5 is live-verified as of 0.10.0,
+adding three new JSON-RPC method
 pairs alongside the existing 24 tools (the tool count itself is
 unchanged): `resources/list`/`resources/read` expose wiki pages as
 browsable MCP resources — `resources/list` filtered by
@@ -188,7 +189,11 @@ substantive addition to that same not-yet-verified phase, not just a
 hotfix — `0.5.5` is Route C's OAuth support, added after `0.5.0`'s Route B
 turned out incompatible with this particular wiki. On an even
 (already-verified) minor, patch releases are reserved for hotfixes only.
-Pushing a tag triggers
+That said, this is a minor-level convention: an individual patch under an
+odd minor can itself end up live-verified before that minor's own
+live-verified companion ships (see `0.7.6`/`0.7.7` in `CHANGELOG.md`) —
+each release's own `(beta)`/`(live-verified)` label in `CHANGELOG.md` is
+authoritative. Pushing a tag triggers
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which zips
 the extension and publishes it as a GitHub Release.
 

@@ -7,12 +7,27 @@ Versioning follows this project's own odd/even convention (see
 [`README.md`](README.md#releases)): even minor versions are
 **live-verified** against a real wiki; odd minor versions are
 **code-complete betas** — usable, but not yet confirmed against a real
-deployment. Both are tagged and released.
+deployment. Both are tagged and released. This is a minor-level
+convention, though: an individual patch under an odd minor may itself be
+live-verified (e.g. `0.7.6`/`0.7.7`) — each entry's own `(beta)`/
+`(live-verified)` label is authoritative.
 
 ## [Unreleased]
 
 Phase 6 (gallery release prep) — see
 [`docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md`](docs/superpowers/specs/2026-08-31-phase6-gallery-release-design.md).
+
+### Security
+- Route A's ambient/cookie session can no longer authorize a write tool
+  (`create-page`, `update-page`, `delete-page`, `move-page`,
+  `undelete-page`) — Route B (a shared bearer token) or Route C (OAuth) is
+  now required. This closes a design gap (Route A was never intended to
+  authorize writes), not a previously-exploitable browser CSRF hole: the
+  existing Origin allowlist (`$wgMcpAllowedOrigins` defaults to `[]`,
+  rejecting any cross-site request that carries an `Origin` header) and
+  the endpoint's JSON-only content-type requirement already blocked
+  classic browser CSRF here. Treat this as a defense-in-depth
+  correction.
 
 ## [0.4.0] - 2026-08-24 (live-verified)
 

@@ -1010,6 +1010,44 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertTrue( $body['result']['isError'] );
 		$this->assertStringContainsString( 'authentication', $body['result']['content'][0]['text'] );
+
+		// The other half of the spec's requirement: the identical Authority
+		// (same ambient session, same registered-but-ambient user, no bearer
+		// token, no OAuth) must still succeed against a read-only tool — the
+		// gate rejects by tool type, not by penalizing the ambient session
+		// wholesale.
+		$readOnlyRequest = new RequestData( [
+			'method' => 'POST',
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'bodyContents' => json_encode( [
+				'jsonrpc' => '2.0',
+				'method' => 'tools/call',
+				'id' => 2,
+				'params' => [ 'name' => 'whoami', 'arguments' => [] ],
+			] ),
+		] );
+
+		$readOnlyResponse = $this->executeHandler(
+			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$readOnlyRequest,
+			[],
+			[],
+			[],
+			[],
+			$registered,
+			$session
+		);
+
+		$this->assertSame( 200, $readOnlyResponse->getStatusCode() );
+		$readOnlyBody = json_decode( (string)$readOnlyResponse->getBody(), true );
+		$this->assertFalse( $readOnlyBody['result']['isError'] );
+		// Just enough to prove this succeeded as the same registered user
+		// (not an anonymous fallback) — WhoamiTool's exact response wording
+		// is WhoamiToolTest's job, not this CSRF-gate test's.
+		$this->assertStringContainsString(
+			'RegisteredNoToken',
+			$readOnlyBody['result']['content'][0]['text']
+		);
 	}
 
 	public function testExplicitRouteBAuthenticationCanReachAWriteTool(): void {
