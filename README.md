@@ -5,68 +5,39 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–3 complete and live-verified; Phase 4.5 is
-live-verified as of 0.8.0, and six of Phase 4's own tools remain
-deliberately unverified as of that tag (see below). Read-only tools
-(`get-page`, `search-page`,
-`search-page-by-prefix`, `get-page-history`, `get-revision`,
-`get-category-members`) are deployed and working against a real MediaWiki
-1.43 site, confirmed end-to-end from the Claude mobile app. Hardening (rate
-limiting, response caps and pagination, structured logging, Origin
-allowlist, `Cache-Control: no-store`) has shipped and is unit/integration
-tested. Phase 3's write tools (`create-page`/`update-page`) and two
-authentication routes have shipped: Route B (a shared bearer token mapped
-to one configured service account) is unit/integration tested and
-live-verified **on installs without `Extension:OAuth`**; Route C (full
-OAuth 2.1, per-user attribution, using an already-installed
-`Extension:OAuth`) is live-verified as of 0.6.0 — a full authorization-code
-+ PKCE flow, conflict detection, and both write tools confirmed end-to-end
-against a real wiki via Claude's connector, attributing edits to the
-authorizing user rather than a shared service account — needed because
-Route B and `Extension:OAuth` cannot coexist on the same wiki — see
-[`PLAN.md`](PLAN.md#5-authentication-strategy) for why. Phase 4 brings the
-tool count from 8 to 16, adding `get-site-info`, `get-pages`,
-`get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
-`whoami`, and the write tool `move-page` — unit/integration tested, phpcs
-clean, and partially confirmed live (`get-site-info`, `parse-wikitext`'s
-anonymous-caller path, `whoami`'s anonymous-request response); six of
-these tools — `get-pages`, `get-recent-changes`, `get-links-here`,
-`compare-pages`, `parse-wikitext`'s template-rendering, and `move-page`
-— were deliberately left unverified when `v0.8.0` was tagged (an
-explicit operator decision, not an oversight — see `TODO.md`'s Phase 4
-section) and still are. Phase
-4.5 is live-verified as of 0.8.0: the tool count moves from 16 to 24, the
-read-only file tools `get-file` and `get-file-data`, plus the write
-tools `delete-page` and `undelete-page`, are fully implemented,
-unit/integration tested, and confirmed against a real wiki;
-`upload-file`, `upload-file-from-url`, `update-file`, and
-`update-file-from-url` are registered for API-discovery parity but are
-not yet implemented — calling any of them returns an error result. See
-`CHANGELOG.md`'s `[0.8.0]` entry and `TODO.md`'s "0.7.0 → 0.8.0" /
-"0.7.5 → 0.8.0" manual verification checklists for what was confirmed
-and what's still open. Phase 5 is live-verified as of 0.10.0, adding
-three new JSON-RPC method
-pairs alongside the existing 24 tools (the tool count itself is
-unchanged): `resources/list`/`resources/read` expose wiki pages as
-browsable MCP resources — `resources/list` filtered by
-`$wgMcpResourceFilters`, extensible per-page via a
-`{{#mcpresource:TagName}}` parser function any wiki editor can add to opt
-a page in without touching config; `resources/read` is unaffected by the
-filter and serves any page the requesting user can read;
-`skills/list`/`skills/get` serve three bundled best-practice guides
-(searching before fetching, editing large pages efficiently, write-tool
-safety) per the draft `io.modelcontextprotocol/skills` extension SEP; and
-`prompts/list`/`prompts/get` serve two hardcoded prompts
-(`summarize-page`, `research-topic`) as a stub, with no wiki-authoring
-mechanism yet. Confirmed live against a real wiki 2026-08-31 — tagging a
-page with `{{#mcpresource:}}` correctly surfaces it in `resources/list`
-and `resources/read`, `skills/list` serves all three bundled skills, and
-`prompts/list`/`prompts/get` return correct, correctly-templated results
-(see `TODO.md`'s Phase 5 manual verification checklist for the full
-results, including an anonymous write-tool regression check that found
-no issues). See [`PLAN.md`](PLAN.md) for the full
-design and phased delivery plan, and [`TODO.md`](TODO.md) for the
-detailed, checked-off exit criteria per phase.
+## What it does
+
+- **24 tools.** Reads: `get-page`, `search-page`, `search-page-by-prefix`,
+  `get-page-history`, `get-revision`, `get-category-members`,
+  `get-site-info`, `get-pages`, `get-recent-changes`, `get-links-here`,
+  `compare-pages`, `parse-wikitext`, `whoami`, `get-file`, `get-file-data`.
+  Writes: `create-page`, `update-page`, `move-page`, `delete-page`,
+  `undelete-page`. Four file tools (`upload-file`, `upload-file-from-url`,
+  `update-file`, `update-file-from-url`) are registered for
+  API-discovery parity but not yet implemented — calling any of them
+  returns an error.
+- **`resources/list` / `resources/read`** expose wiki pages as browsable
+  MCP resources. `resources/list` is filtered by `$wgMcpResourceFilters`;
+  editors can opt a page in with `{{#mcpresource:TagName}}` without
+  touching config. `resources/read` serves any page the requesting user
+  can read, filter or not.
+- **`skills/list` / `skills/get`** serve three bundled best-practice
+  guides (searching before fetching, editing large pages efficiently,
+  write-tool safety).
+- **`prompts/list` / `prompts/get`** serve two starter prompts
+  (`summarize-page`, `research-topic`).
+- **Two authentication routes** for write access — a shared bearer token
+  (Route B) or full OAuth 2.1 per-user attribution via an already-installed
+  `Extension:OAuth` (Route C, auto-detected). Anonymous callers stay
+  read-only. See [Configuration](#configuration) and
+  [`PLAN.md`](PLAN.md#5-authentication-strategy) for why the two routes
+  can't coexist on the same wiki.
+- **Hardening built in:** rate limiting, response size caps and
+  pagination, structured logging, an `Origin` allowlist, and
+  `Cache-Control: no-store` on responses.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for release history and
+[`PLAN.md`](PLAN.md) for the architecture and design decisions.
 
 ## Requirements
 
@@ -80,11 +51,11 @@ There is no Wikimedia extension registry listing yet, so install manually.
 
 1. **Get the code.** Either:
    - Download the `Mcp-<version>.zip` asset from the
-     [Releases page](https://github.com/EvoGamer/MediaWiki-MCP-plugin/releases)
+     [Releases page](https://github.com/EvoGame/MediaWiki-MCP-plugin/releases)
      and unzip it, or
    - Clone the repository directly:
      ```bash
-     git clone https://github.com/EvoGamer/MediaWiki-MCP-plugin.git
+     git clone https://github.com/EvoGame/MediaWiki-MCP-plugin.git
      ```
 2. **Place it in `extensions/Mcp/`.** Either way, the result should be a
    directory named `Mcp` (not `MediaWiki-MCP-plugin`) inside your
@@ -178,30 +149,19 @@ require secrets. Set any of these in `LocalSettings.php` after
 | `$wgMcpResourceFilters` | `["MCP Resource"]` | Controls which pages `resources/list` exposes for browsing/discovery (`resources/read` is unaffected — a direct URI read still serves any page the requesting user can read, filter or not). Each entry is one of: `"**"` (every readable page, any namespace), `"*"` (every page in a content namespace), `"NamespaceName:*"` (every page in that specific namespace), or any other string (a tag name — pages carrying `{{#mcpresource:TagName}}` with a matching name). A page qualifies if it matches any entry. |
 
 No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
-this repository. Route C (full OAuth 2.1, per-user attribution) is
-live-verified as of 0.6.0, using this wiki's already-installed
-`Extension:OAuth` — see `PLAN.md` §5 and `TODO.md`'s Phase 3 section for its
-status and why Route B alone isn't sufficient here.
+this repository. See [`PLAN.md`](PLAN.md#5-authentication-strategy) for why
+Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
 ## Releases
 
-Tags follow an odd/even cadence, and **both are tagged and released** —
-tagging is what triggers the zip build this project's own deployment relies
-on, not a reward reserved for verified code. Even minor versions (`0.4.x`,
-`0.6.x`, ...) mark a phase's live-tested, verified state; odd minor versions
-(`0.3.x`, `0.5.x`, ...) mark a phase's code-complete-but-not-yet-live-verified
-state and are tagged/released as **beta** — usable, but not yet confirmed
-against a real deployment; treat an odd-minor release accordingly if you're
-consuming this extension rather than developing it. Within an odd
-(not-yet-verified) minor, a patch bump (e.g. `0.5.0` → `0.5.5`) can mark a
-substantive addition to that same not-yet-verified phase, not just a
-hotfix — `0.5.5` is Route C's OAuth support, added after `0.5.0`'s Route B
-turned out incompatible with this particular wiki. On an even
-(already-verified) minor, patch releases are reserved for hotfixes only.
-That said, this is a minor-level convention: an individual patch under an
-odd minor can itself end up live-verified before that minor's own
-live-verified companion ships (see `0.7.6`/`0.7.7` in `CHANGELOG.md`) —
-each release's own `(beta)`/`(live-verified)` label in `CHANGELOG.md` is
+Tags follow an odd/even minor-version convention, and **both are tagged and
+released** — tagging is what triggers the zip build, not a reward reserved
+for verified code. Even minor versions (`0.4.x`, `0.6.x`, ...) are
+live-verified against a real wiki; odd minor versions (`0.3.x`, `0.5.x`,
+...) are code-complete **betas** — usable, but not yet confirmed against a
+real deployment. Treat an odd-minor release accordingly if you're
+consuming this extension rather than developing it; each release's own
+`(beta)`/`(live-verified)` label in [`CHANGELOG.md`](CHANGELOG.md) is
 authoritative. Pushing a tag triggers
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which zips
 the extension and publishes it as a GitHub Release.
