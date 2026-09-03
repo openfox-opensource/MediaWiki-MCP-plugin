@@ -75,21 +75,29 @@ jobs:
       - name: Register the extension with MediaWiki core
         run: ln -s "$GITHUB_WORKSPACE" mediawiki-core/extensions/Mcp
 
-      - name: Write minimal LocalSettings.php
+      # Integration tests clone the real schema's tables into each test's
+      # isolated copy (MediaWikiIntegrationTestCase) — a LocalSettings.php
+      # that merely points at a SQLite path isn't enough, since there's no
+      # schema yet to clone from. install.php actually creates it. See
+      # DEV-SETUP.md's "Running this extension's PHPUnit integration
+      # tests" section — this is the same documented, verified recipe.
+      - name: Install a real test wiki (SQLite)
         run: |
           mkdir -p /tmp/mw-test-db
-          cat > mediawiki-core/LocalSettings.php <<'PHP'
-          <?php
-          $wgSitename = "TestWiki";
-          $wgScriptPath = "";
-          $wgServer = "http://localhost";
-          $wgArticlePath = "/wiki/$1";
-          $wgDBtype = "sqlite";
-          $wgDBname = "testwiki";
-          $wgSQLiteDataDir = "/tmp/mw-test-db";
-          $wgSecretKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd";
-          $wgUpgradeKey = "01234567";
-          $wgLanguageCode = "en";
+          cd mediawiki-core
+          php maintenance/install.php \
+            --dbtype sqlite \
+            --dbpath /tmp/mw-test-db \
+            --dbname testwiki \
+            --scriptpath "" \
+            --server "http://localhost" \
+            --lang en \
+            --pass "TestPassword1234" \
+            "TestWiki" "Admin"
+
+      - name: Load this extension in LocalSettings.php
+        run: |
+          cat >> mediawiki-core/LocalSettings.php <<'PHP'
           error_reporting( E_ALL & ~E_DEPRECATED );
           wfLoadExtension( 'Mcp' );
           PHP
