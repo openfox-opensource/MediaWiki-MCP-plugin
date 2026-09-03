@@ -29,6 +29,16 @@ Phase 6 (gallery release prep) — see
   classic browser CSRF here. Treat this as a defense-in-depth
   correction.
 
+### Changed
+- CI now also runs the full PHPUnit unit and integration suites (a new
+  `phpunit` job in `.github/workflows/test.yml`), not just lint/phpcs —
+  revising Phase 6's own earlier decision to leave them out. A shallow
+  `mediawiki-core` (REL1_43) checkout is cloned fresh per run; Composer's
+  package-download cache is cached across runs (keyed on
+  `mediawiki-core/composer.json`) since that project doesn't commit a
+  `composer.lock`, so the slow/flaky part was always the network fetch,
+  not the dependency resolve itself.
+
 ## [0.4.0] - 2026-08-24 (live-verified)
 
 Phase 2: hardening.

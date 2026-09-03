@@ -5,6 +5,10 @@ on:
     branches: [ '**' ]
   pull_request:
 
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   composer-test:
     runs-on: ubuntu-latest
@@ -32,3 +36,66 @@ jobs:
 
       - name: Lint i18n message files with banana-checker
         run: npx grunt-banana-checker i18n
+
+  phpunit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install this extension's own Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Shallow clone MediaWiki core (REL1_43)
+        run: git clone --depth 1 --branch REL1_43 https://github.com/wikimedia/mediawiki.git mediawiki-core
+
+      # mediawiki/mediawiki does not commit a composer.lock, so
+      # `composer install` there always does a full dependency resolve —
+      # caching vendor/ itself wouldn't skip that. What actually avoids
+      # re-hitting the network (the flakiness DEV-SETUP.md documents) is
+      # caching Composer's own downloaded-package cache.
+      - name: Cache Composer's package cache (for MediaWiki core's dependencies)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-mwcore-${{ hashFiles('mediawiki-core/composer.json') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-mwcore-
+
+      - name: Install MediaWiki core's Composer dependencies
+        working-directory: mediawiki-core
+        run: COMPOSER_ALLOW_SUPERUSER=1 composer install --no-interaction --prefer-dist
+
+      - name: Register the extension with MediaWiki core
+        run: ln -s "$GITHUB_WORKSPACE" mediawiki-core/extensions/Mcp
+
+      - name: Write minimal LocalSettings.php
+        run: |
+          mkdir -p /tmp/mw-test-db
+          cat > mediawiki-core/LocalSettings.php <<'PHP'
+          <?php
+          $wgSitename = "TestWiki";
+          $wgScriptPath = "";
+          $wgServer = "http://localhost";
+          $wgArticlePath = "/wiki/$1";
+          $wgDBtype = "sqlite";
+          $wgDBname = "testwiki";
+          $wgSQLiteDataDir = "/tmp/mw-test-db";
+          $wgSecretKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd";
+          $wgUpgradeKey = "01234567";
+          $wgLanguageCode = "en";
+          error_reporting( E_ALL & ~E_DEPRECATED );
+          wfLoadExtension( 'Mcp' );
+          PHP
+
+      - name: Run unit tests
+        run: composer phpunit
+
+      - name: Run integration tests
+        run: composer phpunit:integration
