@@ -124,7 +124,12 @@ Phase 4.5: bringing the tool count from 16 to 24.
 
 Rollup tag: Phase 4.5 (`delete-page`/`undelete-page`, file read tools,
 `update-page` section/mode, `get-page` `maxBytes`) plus the `0.7.6`/
-`0.7.7` follow-ups above, all deployed and live-verified together.
+`0.7.7` follow-ups above — all confirmed live. Six Phase 4 read tools
+(`get-pages`, `get-recent-changes`, `get-links-here`, `compare-pages`,
+`parse-wikitext`'s template-rendering, `move-page`) were deliberately
+left unverified at tag time — a recorded operator decision, not an
+oversight — and still are; see `TODO.md`'s Phase 4 section for the open
+checklist.
 
 ## [0.9.0] - 2026-08-31 (beta)
 

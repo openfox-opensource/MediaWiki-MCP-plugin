@@ -5,8 +5,10 @@ A MediaWiki extension that serves a [Model Context Protocol](https://modelcontex
 always-on process. Built so `rest.php/mcp/v0` can be added directly as a
 Claude custom connector, including from the mobile apps.
 
-**Status:** Phases 0–3 complete and live-verified; Phase 4 is live-verified
-as of 0.8.0. Read-only tools (`get-page`, `search-page`,
+**Status:** Phases 0–3 complete and live-verified; Phase 4.5 is
+live-verified as of 0.8.0, and six of Phase 4's own tools remain
+deliberately unverified as of that tag (see below). Read-only tools
+(`get-page`, `search-page`,
 `search-page-by-prefix`, `get-page-history`, `get-revision`,
 `get-category-members`) are deployed and working against a real MediaWiki
 1.43 site, confirmed end-to-end from the Claude mobile app. Hardening (rate
@@ -26,17 +28,24 @@ Route B and `Extension:OAuth` cannot coexist on the same wiki — see
 tool count from 8 to 16, adding `get-site-info`, `get-pages`,
 `get-recent-changes`, `get-links-here`, `compare-pages`, `parse-wikitext`,
 `whoami`, and the write tool `move-page` — unit/integration tested, phpcs
-clean, and live-verified as of 0.8.0. Phase 4.5 is live-verified as of
-0.8.0 too, bringing the tool count from 16 to 24: the read-only file tools
-`get-file` and `get-file-data`, plus the write tools `delete-page` and
-`undelete-page`, are fully implemented, unit/integration tested, and
-confirmed against a real wiki; `upload-file`, `upload-file-from-url`,
-`update-file`, and `update-file-from-url` are registered for
-API-discovery parity but are not yet implemented — calling any of them
-returns an error result. See `CHANGELOG.md`'s `[0.8.0]` entry and
-`TODO.md`'s "0.7.0 → 0.8.0" / "0.7.5 → 0.8.0" manual verification
-checklists for what was confirmed. Phase 5 is live-verified as of 0.10.0,
-adding three new JSON-RPC method
+clean, and partially confirmed live (`get-site-info`, `parse-wikitext`'s
+anonymous-caller path, `whoami`'s anonymous-request response); six of
+these tools — `get-pages`, `get-recent-changes`, `get-links-here`,
+`compare-pages`, `parse-wikitext`'s template-rendering, and `move-page`
+— were deliberately left unverified when `v0.8.0` was tagged (an
+explicit operator decision, not an oversight — see `TODO.md`'s Phase 4
+section) and still are. Phase
+4.5 is live-verified as of 0.8.0: the tool count moves from 16 to 24, the
+read-only file tools `get-file` and `get-file-data`, plus the write
+tools `delete-page` and `undelete-page`, are fully implemented,
+unit/integration tested, and confirmed against a real wiki;
+`upload-file`, `upload-file-from-url`, `update-file`, and
+`update-file-from-url` are registered for API-discovery parity but are
+not yet implemented — calling any of them returns an error result. See
+`CHANGELOG.md`'s `[0.8.0]` entry and `TODO.md`'s "0.7.0 → 0.8.0" /
+"0.7.5 → 0.8.0" manual verification checklists for what was confirmed
+and what's still open. Phase 5 is live-verified as of 0.10.0, adding
+three new JSON-RPC method
 pairs alongside the existing 24 tools (the tool count itself is
 unchanged): `resources/list`/`resources/read` expose wiki pages as
 browsable MCP resources — `resources/list` filtered by
