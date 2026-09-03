@@ -1,0 +1,144 @@
+<!--
+Draft for a new mediawiki.org page at Extension:Mcp — paste everything
+below this comment block in as the page's wikitext, then delete this
+comment (mediawiki.org pages don't carry meta-notes). Research sourcing
+for every value/param choice below is in this repo's
+docs/superpowers/sdd/2026-08-31-phase6-gallery-release/task-6-report.md,
+not duplicated here.
+-->
+{{Extension
+| name            = Mcp
+| status          = stable
+| type1           = api
+| author          = EvoGamer
+| description     = Serves a Model Context Protocol (MCP) Streamable HTTP endpoint in-process — no Node.js, no container, no always-on process — so an MCP client such as Claude can read and, once configured, edit wiki content directly.
+| version         = 0.9.0
+| update          = 2026-08-31
+| mediawiki       = 1.43+
+| php             = 8.4
+| license         = BSD-3-Clause
+| download        = {{GithubDownload|EvoGamer|MediaWiki-MCP-plugin|release=1}}
+| readme          = [https://github.com/EvoGamer/MediaWiki-MCP-plugin/blob/main/README.md README]
+| changelog       = [https://github.com/EvoGamer/MediaWiki-MCP-plugin/blob/main/CHANGELOG.md CHANGELOG]
+| hook1           = LoadExtensionSchemaUpdates
+| hook2           = ParserFirstCallInit
+| needs-updatephp = Yes
+}}
+<!--
+No manual [[Category:...]] lines below — the {{Extension}} infobox call
+above already produces the live, convention-correct category set for
+this page (Category:Stable extensions, Category:API extensions,
+Category:BSD licensed extensions, Category:LoadExtensionSchemaUpdates
+extensions, Category:ParserFirstCallInit extensions, Category:Extensions
+in GitHub version control, Category:All extensions) — see the task-6
+report for how that was confirmed. Adding them by hand would just
+duplicate what the template already renders.
+-->
+
+The '''Mcp''' extension serves a [https://modelcontextprotocol.io/ Model Context Protocol] (MCP) Streamable HTTP endpoint in-process — no Node.js, no container, no always-on process. It registers a REST route at <code>rest.php/mcp/v0</code> that can be added directly as a custom connector in an MCP client such as Claude, including from Claude's mobile apps.
+
+== Requirements ==
+
+* MediaWiki 1.43.1 LTS
+* PHP 8.4
+* No runtime Composer dependencies
+
+(The infobox above states the <code>extension.json</code>-declared minimum, ">= 1.43.0"; the project's own README names 1.43.1 LTS as what it actually targets and is tested against.)
+
+== Tools and capabilities ==
+
+Mcp exposes 24 MCP tools over JSON-RPC at <code>rest.php/mcp/v0</code>:
+
+* '''Read-only''' (no authentication required): <code>get-page</code>, <code>get-pages</code>, <code>search-page</code>, <code>search-page-by-prefix</code>, <code>get-page-history</code>, <code>get-revision</code>, <code>get-category-members</code>, <code>get-site-info</code>, <code>get-recent-changes</code>, <code>get-links-here</code>, <code>compare-pages</code>, <code>parse-wikitext</code>, <code>whoami</code>, <code>get-file</code>, <code>get-file-data</code>.
+* '''Write''' (require Route B or Route C authentication — see [[#Configuration|Configuration]]): <code>create-page</code>, <code>update-page</code>, <code>move-page</code>, <code>delete-page</code>, <code>undelete-page</code>.
+* '''Registered but not yet implemented''' — calling any of these currently returns an error result: <code>upload-file</code>, <code>upload-file-from-url</code>, <code>update-file</code>, <code>update-file-from-url</code>.
+
+Beyond tools, Mcp also implements three MCP method pairs: <code>resources/list</code>/<code>resources/read</code> (browse wiki pages as MCP resources, see <code>$wgMcpResourceFilters</code> below), <code>skills/list</code>/<code>skills/get</code> (three bundled best-practice guides for MCP clients), and <code>prompts/list</code>/<code>prompts/get</code> (two hardcoded prompts, <code>summarize-page</code> and <code>research-topic</code> — a stub with no wiki-authoring mechanism yet).
+
+== Installation ==
+
+There is no Wikimedia extension registry listing yet, so install manually.
+
+# '''Get the code.''' Either:
+#* Download the <code>Mcp-&lt;version&gt;.zip</code> asset from the [https://github.com/EvoGamer/MediaWiki-MCP-plugin/releases Releases page] and unzip it, or
+#* Clone the repository directly:
+#: <syntaxhighlight lang="bash">
+git clone https://github.com/EvoGamer/MediaWiki-MCP-plugin.git
+</syntaxhighlight>
+# '''Place it in <code>extensions/Mcp/</code>.''' Either way, the result should be a directory named <code>Mcp</code> (not <code>MediaWiki-MCP-plugin</code>) inside your MediaWiki installation's <code>extensions/</code> directory, containing <code>extension.json</code> at its root:
+#: <pre>
+extensions/Mcp/extension.json
+extensions/Mcp/includes/
+extensions/Mcp/i18n/
+</pre>
+# '''Enable it''' by adding this line to <code>LocalSettings.php</code>:
+#: <syntaxhighlight lang="php">
+wfLoadExtension( 'Mcp' );
+</syntaxhighlight>
+# '''Run the update script''' so MediaWiki picks up the new route and config (required any time <code>extension.json</code> changes, including the first install):
+#: <syntaxhighlight lang="bash">
+php maintenance/update.php
+</syntaxhighlight>
+# '''Verify it's live''' — <code>initialize</code> and <code>tools/list</code> should round-trip against <code>rest.php/mcp/v0</code>:
+#: <syntaxhighlight lang="bash">
+npx @modelcontextprotocol/inspector --cli https://<your-wiki>/rest.php/mcp/v0 \
+  --transport http --method tools/list
+</syntaxhighlight>
+# '''Set up authentication for write access''' (optional — skip this if you only need read-only tools). A fresh install is read-only until you configure one of:
+#* '''Route C''' (recommended if your wiki already has [[Extension:OAuth]] installed) — auto-detected, no extra config needed; see [[#Configuration|Configuration]] below for the OAuth-specific notes.
+#* '''Route B''' — set <code>$wgMcpBearerToken</code> and <code>$wgMcpServiceUsername</code> in <code>LocalSettings.php</code> (see the [[#Configuration|Configuration]] table for both).
+# '''Add it as a custom connector''' in your MCP client, using that same URL (<code>https://&lt;your-wiki&gt;/rest.php/mcp/v0</code>).
+
+No <code>LocalSettings.php</code> fragments, tokens, or secrets ship with the extension.
+
+== Configuration ==
+
+All configuration is optional — every setting below has a safe default and none require secrets. Set any of these in <code>LocalSettings.php</code> after <code>wfLoadExtension( 'Mcp' )</code>:
+
+{| class="wikitable"
+! Setting !! Default !! Purpose
+|-
+| <code>$wgMcpAllowedOrigins</code> || <code>[]</code> || Origins allowed to send a present <code>Origin</code> header to the MCP endpoint. Requests with no <code>Origin</code> header (the normal server-to-server case) are always allowed; a present <code>Origin</code> not in this list is rejected with 403.
+|-
+| <code>$wgMcpRateLimit</code> || <code>60</code> || Maximum MCP requests allowed per <code>$wgMcpRateLimitWindow</code> seconds, per client IP. Set to <code>0</code> to disable rate limiting.
+|-
+| <code>$wgMcpRateLimitWindow</code> || <code>60</code> || Time window, in seconds, over which <code>$wgMcpRateLimit</code> is enforced.
+|-
+| <code>$wgMcpBearerToken</code> || <code>""</code> (disabled) || Shared-secret bearer token for Route B authentication. When set, requests carrying <code>Authorization: Bearer &lt;token&gt;</code> matching this value are attributed to <code>$wgMcpServiceUsername</code> and may call write tools (<code>create-page</code>, <code>update-page</code>, <code>move-page</code>, <code>delete-page</code>, <code>undelete-page</code>). Requests without this header stay anonymous and read-only, unaffected. When [[Extension:OAuth|Extension:OAuth]] is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the <code>Authorization: Bearer</code> header.
+|-
+| <code>$wgMcpServiceUsername</code> || <code>""</code> || Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for <code>$wgMcpBearerToken</code> to have any effect.
+|-
+| <code>$wgMcpVerboseErrors</code> || <code>false</code> || When <code>true</code>, every rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its error message. Off by default and meant to stay off in production — these are error responses on a public endpoint, and verbose detail can reveal infrastructure information to any caller, including anonymous or malicious ones.
+|-
+| <code>$wgMcpGetPageDefaultMaxBytes</code> || <code>20000</code> || Default byte cap on <code>get-page</code>'s returned wikitext when a call omits <code>maxBytes</code>. This is a tool safety limit, not a MediaWiki restriction (<code>$wgMaxArticleSize</code> defaults to 2048 KiB).
+|-
+| <code>$wgMcpGetPageMaxBytesCeiling</code> || <code>100000</code> || Hard ceiling on <code>get-page</code>'s <code>maxBytes</code> override — a single call cannot request more than this regardless of <code>$wgMcpGetPageDefaultMaxBytes</code>.
+|-
+| <code>$wgMcpEditSummarySignature</code> || <code>"via MCP"</code> || Tag appended to every write tool's edit summary/reason — e.g. a caller-supplied <code>"Fixed typo"</code> becomes <code>"Fixed typo (via MCP)"</code>. Set to <code>""</code> to disable the signature entirely.
+|-
+| <code>$wgMcpResourceFilters</code> || <code>["MCP Resource"]</code> || Controls which pages <code>resources/list</code> exposes for browsing/discovery (<code>resources/read</code> is unaffected — a direct URI read still serves any page the requesting user can read, filter or not). Each entry is one of: <code>"**"</code> (every readable page, any namespace), <code>"*"</code> (every page in a content namespace), <code>"NamespaceName:*"</code> (every page in that specific namespace), or any other string (a tag name — pages carrying <code><nowiki>{{#mcpresource:TagName}}</nowiki></code> with a matching name).
+|}
+
+Route C (full OAuth 2.1, per-user attribution) uses an already-installed [[Extension:OAuth]] rather than any Mcp-specific config; see the project's own <code>PLAN.md</code> for its design.
+
+== Hooks used ==
+
+Mcp '''consumes''' two MediaWiki core hooks:
+
+* <code>[[Manual:Hooks/LoadExtensionSchemaUpdates|LoadExtensionSchemaUpdates]]</code> — regenerates the root-level <code>.well-known/</code> OAuth discovery documents whenever <code>maintenance/update.php</code> runs.
+* <code>[[Manual:Hooks/ParserFirstCallInit|ParserFirstCallInit]]</code> — registers the <code><nowiki>{{#mcpresource:TagName}}</nowiki></code> parser function used to opt a page into the resource filter.
+
+Mcp defines '''no''' hooks of its own for other extensions to consume — it is a hook consumer only, not a hook provider.
+
+== Release history ==
+
+Mcp follows an odd/even tag convention: even minor versions (e.g. <code>0.4.x</code>, <code>0.6.x</code>, <code>0.8.x</code>, <code>0.10.x</code>) are live-verified against a real wiki; odd minor versions (e.g. <code>0.5.x</code>, <code>0.7.x</code>, <code>0.9.x</code>) are code-complete betas, tagged and released but not yet confirmed against a real deployment. Both kinds are tagged and released as GitHub Releases. An even-minor "verified" tag doesn't always mean new code — <code>v0.10.0</code>, the latest tag at time of writing, only confirms <code>v0.9.0</code>'s code (which is why the infobox above still shows version <code>0.9.0</code>: <code>extension.json</code> itself wasn't re-bumped for a verification-only tag).
+
+The full, per-tag changelog is maintained in the project's own repository rather than duplicated here — see '''[https://github.com/EvoGamer/MediaWiki-MCP-plugin/blob/main/CHANGELOG.md CHANGELOG.md on GitHub]''' for the complete history, and the [https://github.com/EvoGamer/MediaWiki-MCP-plugin/releases Releases page] for downloadable packages of each tagged version.
+
+== See also ==
+
+* [https://github.com/EvoGamer/MediaWiki-MCP-plugin Mcp on GitHub]
+* [https://modelcontextprotocol.io/ Model Context Protocol]
+* [[Extension:OAuth]]
+* [[API:REST API]]
