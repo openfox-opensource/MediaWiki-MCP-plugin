@@ -154,6 +154,10 @@ Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
 ## Extension hook
 
+`McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` before
+dispatch. Return false to deny the entire request with HTTP 403, including
+resource and prompt methods. Without handlers, authorization is unchanged.
+
 `McpRegisterTools` runs after the built-in tools are registered and before
 dispatch. Both `tools/list` and `tools/call` use the resulting registry.
 

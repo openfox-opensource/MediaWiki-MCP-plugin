@@ -74,6 +74,7 @@ use Wikimedia\Rdbms\IConnectionProvider;
  * requested.
  */
 final class McpPostHandler extends Handler {
+	public const AUTHORIZATION_HOOK = 'McpAuthorizeRequest';
 
 	/** Safety cap on request bodies, well under the host's post_max_size. */
 	private const MAX_BODY_BYTES = 262144;
@@ -276,6 +277,10 @@ final class McpPostHandler extends Handler {
 			return $response;
 		}
 		$authority = $outcome->getAuthority();
+		if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority ] ) ) {
+			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+			return $this->httpErrorResponse( 403, 'Access denied.' );
+		}
 		$isExplicitlyAuthenticated = $outcome->isExplicitlyAuthenticated();
 
 		try {
