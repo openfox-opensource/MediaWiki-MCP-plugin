@@ -500,6 +500,7 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
+		$this->getHookContainer()->run( 'McpRegisterTools', [ &$registry ], [ 'abortable' => false ] );
 		return $registry;
 	}
 

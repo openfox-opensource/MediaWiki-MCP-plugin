@@ -152,6 +152,17 @@ No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. See [`PLAN.md`](PLAN.md#5-authentication-strategy) for why
 Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
+## Extension hook
+
+`McpRegisterTools` runs after the built-in tools are registered and before
+dispatch. Both `tools/list` and `tools/call` use the resulting registry.
+
+Register a handler with the signature
+`onMcpRegisterTools( \MediaWiki\Extension\Mcp\Tools\ToolRegistry &$registry ): void`.
+Call `$registry->register( $tool )` to add a tool. Registering an existing name
+replaces that tool. To filter tools, assign a new registry to `$registry`
+containing the tools you want to keep. The hook is non-abortable.
+
 ## Releases
 
 Tags follow an odd/even minor-version convention, and **both are tagged and
