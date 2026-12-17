@@ -39,7 +39,8 @@ final class Dispatcher {
 		SkillRegistry $skillRegistry,
 		PromptRegistry $promptRegistry,
 		string $negotiatedProtocolVersion,
-		string $serverVersion
+		string $serverVersion,
+		private bool $toolsOnly = false
 	) {
 		$this->toolRegistry = $toolRegistry;
 		$this->resourceRegistry = $resourceRegistry;
@@ -110,7 +111,12 @@ final class Dispatcher {
 		switch ( $method ) {
 			case 'initialize':
 				$initializeMethod = new InitializeMethod( $this->negotiatedProtocolVersion, $this->serverVersion );
-				return $initializeMethod->handle( $params, $authority );
+				$hello = $initializeMethod->handle( $params, $authority );
+				if ( $this->toolsOnly ) {
+					$hello['capabilities'] = [ 'tools' => $hello['capabilities']['tools'] ];
+					unset( $hello['instructions'] );
+				}
+				return $hello;
 			case 'notifications/initialized':
 				// No-op: acknowledged, but for a notification the caller
 				// discards this result anyway (see $isNotification above).
@@ -122,6 +128,11 @@ final class Dispatcher {
 			case 'tools/call':
 				return ( new ToolsCallMethod( $this->toolRegistry ) )
 					->handle( $params, $authority, $isExplicitlyAuthenticated );
+		}
+		if ( $this->toolsOnly ) {
+			throw new RpcException( ErrorCode::METHOD_NOT_FOUND, 'Method not found' );
+		}
+		switch ( $method ) {
 			case 'resources/list':
 				return ( new ResourcesListMethod( $this->resourceRegistry ) )->handle( $params, $authority );
 			case 'resources/read':

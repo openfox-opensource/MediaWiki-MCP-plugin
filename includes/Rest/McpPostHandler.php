@@ -74,6 +74,7 @@ use Wikimedia\Rdbms\IConnectionProvider;
  * requested.
  */
 final class McpPostHandler extends Handler {
+	public const ISOLATED_TOOLS_HOOK = 'McpResolveIsolatedTools';
 	public const AUTHORIZATION_HOOK = 'McpAuthorizeRequest';
 
 	/** Safety cap on request bodies, well under the host's post_max_size. */
@@ -253,44 +254,58 @@ final class McpPostHandler extends Handler {
 			);
 		}
 
-		$bearerHeader = $this->getRequest()->getHeaderLine( 'Authorization' ) ?: null;
-		$outcome = $this->oauthExtensionLoaded
-			? $this->resolveOAuthAuthority()
-			: $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
-		if ( $outcome->getAuthority() === null ) {
+		$header = $this->getRequest()->getHeaderLine( 'Authorization' );
+		$bearerHeader = $header === '' ? null : $header;
+		$isolated = null;
+		if ( !$this->getHookContainer()->run( self::ISOLATED_TOOLS_HOOK, [ $bearerHeader, &$isolated ] ) ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-			$response = $this->httpErrorResponse(
-				401,
-				'Authentication failed.',
-				$outcome->getFailureReason(),
-				$outcome->getFailureDetail()
-			);
-			$wwwAuthenticate = 'Bearer realm="mcp"';
-			if ( $this->oauthExtensionLoaded ) {
-				$server = $this->config->get( 'CanonicalServer' );
-				$restPath = $this->config->get( 'RestPath' );
-				$wwwAuthenticate .= ', resource_metadata="'
-					. $server . $restPath . '/.well-known/oauth-protected-resource'
-					. '"';
-			}
-			$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
+			$response = $this->httpErrorResponse( 401, 'Authentication failed.' );
+			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
 			return $response;
 		}
-		$authority = $outcome->getAuthority();
-		if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority ] ) ) {
-			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-			return $this->httpErrorResponse( 403, 'Access denied.' );
+		if ( $isolated !== null ) {
+			$authority = $this->getAuthority();
+			$isExplicitlyAuthenticated = false;
+		} else {
+			$outcome = $this->oauthExtensionLoaded
+				? $this->resolveOAuthAuthority()
+				: $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
+			if ( $outcome->getAuthority() === null ) {
+				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+				$response = $this->httpErrorResponse(
+					401,
+					'Authentication failed.',
+					$outcome->getFailureReason(),
+					$outcome->getFailureDetail()
+				);
+				$wwwAuthenticate = 'Bearer realm="mcp"';
+				if ( $this->oauthExtensionLoaded ) {
+					$server = $this->config->get( 'CanonicalServer' );
+					$restPath = $this->config->get( 'RestPath' );
+					$wwwAuthenticate .= ', resource_metadata="'
+						. $server . $restPath . '/.well-known/oauth-protected-resource'
+						. '"';
+				}
+				$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
+				return $response;
+			}
+			$authority = $outcome->getAuthority();
+			if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority ] ) ) {
+				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
+				return $this->httpErrorResponse( 403, 'Access denied.' );
+			}
+			$isExplicitlyAuthenticated = $outcome->isExplicitlyAuthenticated();
 		}
-		$isExplicitlyAuthenticated = $outcome->isExplicitlyAuthenticated();
 
 		try {
 			$dispatcher = new Dispatcher(
-				$this->buildToolRegistry(),
+				$isolated ?? $this->buildToolRegistry(),
 				$this->buildResourceRegistry(),
 				$this->buildSkillRegistry(),
 				$this->buildPromptRegistry(),
 				$protocolVersion,
-				$this->serverVersion
+				$this->serverVersion,
+				$isolated !== null
 			);
 			$result = $dispatcher->dispatch( $decoded, $authority, $isExplicitlyAuthenticated );
 		} catch ( RpcException $e ) {

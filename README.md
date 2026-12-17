@@ -154,6 +154,13 @@ Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
 ## Extension hook
 
+`McpResolveIsolatedTools( ?string $authorization, ?ToolRegistry &$tools )`
+runs before built-in authentication. Leave the registry null for normal
+dispatch. Returning false denies the request. Assigning a registry selects
+an isolated tools-only endpoint and replaces built-in authentication and
+McpAuthorizeRequest for that request. The extension must authenticate clients
+and enforce its own access policy. Never log the Authorization value.
+
 `McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` before
 dispatch. Return false to deny the entire request with HTTP 403, including
 resource and prompt methods. Without handlers, authorization is unchanged.
