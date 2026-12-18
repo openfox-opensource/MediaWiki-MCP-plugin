@@ -161,8 +161,10 @@ an isolated tools-only endpoint and replaces built-in authentication and
 McpAuthorizeRequest for that request. The extension must authenticate clients
 and enforce its own access policy. Never log the Authorization value.
 
-`McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` before
-dispatch. Return false to deny the entire request with HTTP 403, including
+`McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` and
+a nullable tool registry by reference. Assign a registry to limit authenticated
+requests to those tools and disable other capabilities. Return false to deny
+the entire request with HTTP 403, including
 resource and prompt methods. Without handlers, authorization is unchanged.
 
 `McpRegisterTools` runs after the built-in tools are registered and before

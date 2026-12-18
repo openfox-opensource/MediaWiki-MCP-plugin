@@ -290,7 +290,7 @@ final class McpPostHandler extends Handler {
 				return $response;
 			}
 			$authority = $outcome->getAuthority();
-			if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority ] ) ) {
+			if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority, &$isolated ] ) ) {
 				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 				return $this->httpErrorResponse( 403, 'Access denied.' );
 			}
