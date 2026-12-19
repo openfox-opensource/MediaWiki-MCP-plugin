@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
 use MediaWiki\Rest\Handler;
+use MediaWiki\Rest\Response;
 
 /**
  * Serves /.well-known/oauth-authorization-server (RFC 8414), pointing at
@@ -33,6 +34,11 @@ final class OAuthAuthorizationServerHandler extends Handler {
 		return false;
 	}
 
+	/**
+	 * Serves the discovery document as JSON.
+	 *
+	 * @return Response
+	 */
 	public function execute() {
 		return $this->getResponseFactory()->createJson(
 			OAuthDiscoveryDocuments::authorizationServer( $this->config )

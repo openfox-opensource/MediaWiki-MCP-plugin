@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
 use MediaWiki\Rest\Handler;
+use MediaWiki\Rest\Response;
 
 /**
  * Serves /.well-known/oauth-protected-resource (RFC 9728) so an
@@ -32,6 +33,11 @@ final class OAuthProtectedResourceHandler extends Handler {
 		return false;
 	}
 
+	/**
+	 * Serves the discovery document as JSON.
+	 *
+	 * @return Response
+	 */
 	public function execute() {
 		return $this->getResponseFactory()->createJson(
 			OAuthDiscoveryDocuments::protectedResource( $this->config )

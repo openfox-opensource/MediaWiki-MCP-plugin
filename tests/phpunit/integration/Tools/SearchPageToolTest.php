@@ -121,4 +121,58 @@ class SearchPageToolTest extends MediaWikiIntegrationTestCase {
 		$probe = $engine->searchText( 'FullTextSearchAvailabilityProbe' );
 		return is_object( $probe ) && method_exists( $probe, 'numRows' );
 	}
+
+	public function testNamespacesLimitTheNearMatch(): void {
+		$title = 'Help:SearchNearMatch-' . __FUNCTION__;
+		$this->insertPage( $title, 'Unrelated body text.' );
+
+		$inHelp = $this->newTool()
+			->execute( [ 'query' => $title, 'namespaces' => [ NS_HELP ] ], $this->newAuthority() )
+			->toArray();
+		$this->assertStringContainsString( $title, $inHelp['content'][0]['text'] );
+
+		$inMain = $this->newTool()
+			->execute( [ 'query' => $title, 'namespaces' => [ NS_MAIN ] ], $this->newAuthority() )
+			->toArray();
+		$this->assertStringNotContainsString( $title, $inMain['content'][0]['text'] ?? '' );
+	}
+
+	public function testInvalidNamespacesAreRejected(): void {
+		foreach ( [ [ -1 ], [ 'Main' ], [ 'a' => 0 ], 'Help' ] as $namespaces ) {
+			$result = $this->newTool()
+				->execute( [ 'query' => 'x', 'namespaces' => $namespaces ], $this->newAuthority() )
+				->toArray();
+			$this->assertTrue( $result['isError'] );
+		}
+	}
+
+	public function testSearchEngineStatusIsUnwrapped(): void {
+		// CirrusSearch returns its result set inside a Status.
+		$results = $this->createMock( \ISearchResultSet::class );
+		$results->method( 'getIterator' )->willReturn( new \ArrayIterator( [] ) );
+		$engine = $this->createMock( \SearchEngine::class );
+		$engine->method( 'searchText' )->willReturn( \MediaWiki\Status\Status::newGood( $results ) );
+		$factory = $this->createMock( \SearchEngineFactory::class );
+		$factory->method( 'create' )->willReturn( $engine );
+		$tool = new SearchPageTool( $factory, $this->getServiceContainer()->getTitleMatcher() );
+
+		$result = $tool->execute( [ 'query' => 'nothing-matches-this' ], $this->newAuthority() )->toArray();
+
+		$this->assertNotSame( 'Search is currently unavailable.', $result['content'][0]['text'] );
+	}
+
+	public function testQueryFilterGoesToTheEngineOnly(): void {
+		$results = $this->createMock( \ISearchResultSet::class );
+		$results->method( 'getIterator' )->willReturn( new \ArrayIterator( [] ) );
+		$engine = $this->createMock( \SearchEngine::class );
+		$engine->expects( $this->once() )->method( 'searchText' )
+			->with( 'pageid:1|2 "unbalanced' )->willReturn( $results );
+		$factory = $this->createMock( \SearchEngineFactory::class );
+		$factory->method( 'create' )->willReturn( $engine );
+		$tool = new SearchPageTool( $factory, $this->getServiceContainer()->getTitleMatcher(), 'pageid:1|2' );
+
+		$text = $tool->execute( [ 'query' => '"unbalanced' ], $this->newAuthority() )->toArray()['content'][0]['text'];
+
+		$this->assertStringNotContainsString( 'pageid', $text, 'the filter is not shown' );
+	}
 }

@@ -95,7 +95,8 @@ final class GetPagesTool implements Tool {
 
 		$truncated = strlen( $text ) > self::MAX_BYTES_PER_PAGE;
 		if ( $truncated ) {
-			$text = substr( $text, 0, self::MAX_BYTES_PER_PAGE );
+			// Cut on a UTF-8 character boundary.
+			$text = mb_strcut( $text, 0, self::MAX_BYTES_PER_PAGE, 'UTF-8' );
 		}
 
 		$header = $title->getPrefixedText() . ' (revision ' . $revision->getId() . ")\n\n";

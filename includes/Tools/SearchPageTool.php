@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Mcp\Tools;
 
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Search\TitleMatcher;
+use MediaWiki\Status\Status;
 use SearchEngineFactory;
 
 final class SearchPageTool implements Tool {
@@ -15,10 +16,24 @@ final class SearchPageTool implements Tool {
 
 	private SearchEngineFactory $searchEngineFactory;
 	private TitleMatcher $titleMatcher;
+	private string $queryFilter;
 
-	public function __construct( SearchEngineFactory $searchEngineFactory, TitleMatcher $titleMatcher ) {
+	/**
+	 * @param SearchEngineFactory $searchEngineFactory
+	 * @param TitleMatcher $titleMatcher
+	 * @param string $queryFilter Search-engine keywords put before every
+	 *  full-text query, such as CirrusSearch's pageid: or -pageid:, so that
+	 *  paging counts only the pages a caller may see. Not shown to callers
+	 *  and not used for the title near match.
+	 */
+	public function __construct(
+		SearchEngineFactory $searchEngineFactory,
+		TitleMatcher $titleMatcher,
+		string $queryFilter = ''
+	) {
 		$this->searchEngineFactory = $searchEngineFactory;
 		$this->titleMatcher = $titleMatcher;
+		$this->queryFilter = $queryFilter;
 	}
 
 	public function getName(): string {
@@ -53,6 +68,12 @@ final class SearchPageTool implements Tool {
 					'default' => 0,
 					'description' => 'Result offset, for pagination.',
 				],
+				'namespaces' => [
+					'type' => 'array',
+					'items' => [ 'type' => 'integer', 'minimum' => 0 ],
+					'maxItems' => 50,
+					'description' => 'Namespace IDs to search. Defaults to the wiki default search namespaces.',
+				],
 			],
 			'required' => [ 'query' ],
 		];
@@ -75,11 +96,29 @@ final class SearchPageTool implements Tool {
 			return ToolResult::error( '"offset" must be a non-negative integer.' );
 		}
 
+		$namespaces = $arguments['namespaces'] ?? null;
+		if ( $namespaces !== null && ( !is_array( $namespaces ) || !array_is_list( $namespaces )
+			|| count( $namespaces ) > 50
+			|| array_filter( $namespaces, static fn ( $ns ) => !is_int( $ns ) || $ns < 0 ) )
+		) {
+			return ToolResult::error( '"namespaces" must be a list of up to 50 namespace IDs.' );
+		}
+
 		$searchEngine = $this->searchEngineFactory->create();
 		$searchEngine->setLimitOffset( $limit, $offset );
+		if ( $namespaces ) {
+			$searchEngine->setNamespaces( $namespaces );
+		}
 		$searchEngine->setShowSuggestion( false );
 
-		$matches = $searchEngine->searchText( $query );
+		// The filter goes first, so an unbalanced quote in the query cannot absorb it.
+		$matches = $searchEngine->searchText(
+			$this->queryFilter === '' ? $query : "{$this->queryFilter} $query"
+		);
+		// CirrusSearch wraps its result set in a Status, as ApiQuerySearch expects.
+		if ( $matches instanceof Status ) {
+			$matches = $matches->isOK() ? $matches->getValue() : null;
+		}
 		// searchText() can return a result set, null, or (on backend
 		// failure) a Status object — guard duck-typed rather than assuming
 		// an exact class, since the precise return type varies by search
@@ -97,7 +136,9 @@ final class SearchPageTool implements Tool {
 		$nearMatchPrefixedText = null;
 		if ( $offset === 0 ) {
 			$nearMatchTitle = $this->titleMatcher->getNearMatch( $query );
-			if ( $nearMatchTitle !== null && $authority->definitelyCan( 'read', $nearMatchTitle ) ) {
+			if ( $nearMatchTitle !== null && $authority->definitelyCan( 'read', $nearMatchTitle )
+				&& ( !$namespaces || in_array( $nearMatchTitle->getNamespace(), $namespaces, true ) )
+			) {
 				$nearMatchPrefixedText = $nearMatchTitle->getPrefixedText();
 				$lines[] = $nearMatchPrefixedText . ' — page title matches the query';
 			}

@@ -4,20 +4,28 @@ declare( strict_types = 1 );
 
 namespace MediaWiki\Extension\Mcp\Tests\Unit\Rest;
 
+use LogicException;
 use MediaWiki\Config\HashConfig;
+use MediaWiki\Config\ServiceOptions;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
 use MediaWiki\Extension\Mcp\Rest\McpPostHandler;
+use MediaWiki\Extension\Mcp\Tools\Tool;
+use MediaWiki\Extension\Mcp\Tools\ToolRegistry;
+use MediaWiki\Permissions\RateLimiter;
 use MediaWiki\Permissions\SimpleAuthority;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\User\UserFactory;
+use MediaWiki\User\UserGroupManager;
 use MediaWiki\User\UserIdentityValue;
 use MediaWikiUnitTestCase;
 use Psr\Log\LoggerInterface;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Rdbms\IDatabase;
+use Wikimedia\WRStats\BagOStuffStatsStore;
+use Wikimedia\WRStats\WRStatsFactory;
 
 require_once __DIR__ . '/OAuthSessionProviderFixture.php';
 
@@ -45,6 +53,24 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		return $connectionProvider;
 	}
 
+	/**
+	 * A real core RateLimiter with $wgRateLimits['mcp']['ip-all'] = [ $max, $window ].
+	 * A max of 0 leaves MCP unlimited, as when the action is not configured.
+	 */
+	private function newRateLimiter( int $max, int $window, HashBagOStuff $cache ): RateLimiter {
+		return new RateLimiter(
+			new ServiceOptions( RateLimiter::CONSTRUCTOR_OPTIONS, [
+				'RateLimits' => $max > 0 ? [ 'mcp' => [ 'ip-all' => [ $max, $window ] ] ] : [],
+				'RateLimitsExcludedIPs' => [],
+			] ),
+			new WRStatsFactory( new BagOStuffStatsStore( $cache ) ),
+			null,
+			$this->createMock( UserFactory::class ),
+			$this->createMock( UserGroupManager::class ),
+			$this->createHookContainer()
+		);
+	}
+
 	private function newHandler(
 		array $configOverrides = [],
 		?HashBagOStuff $cache = null,
@@ -62,8 +88,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	): McpPostHandler {
 		$config = new HashConfig( $configOverrides + [
 			'McpAllowedOrigins' => [],
-			'McpRateLimit' => 3,
-			'McpRateLimitWindow' => 60,
+			'TestRateLimit' => 3,
+			'TestRateLimitWindow' => 60,
 			'McpBearerToken' => '',
 			'McpServiceUsername' => '',
 			'McpVerboseErrors' => false,
@@ -86,7 +112,11 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
 			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->newConnectionProviderMock(),
-			$cache ?? new HashBagOStuff(),
+			$this->newRateLimiter(
+				$config->get( 'TestRateLimit' ),
+				$config->get( 'TestRateLimitWindow' ),
+				$cache ?? new HashBagOStuff()
+			),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			$requestAuthenticator ?? new RequestAuthenticator( $config, $this->createMock( UserFactory::class ) ),
 			$this->createMock( \MediaWiki\Search\TitleMatcher::class ),
@@ -243,7 +273,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		for ( $i = 0; $i < 10; $i++ ) {
 			$response = $this->executeHandler(
-				$this->newHandler( [ 'McpRateLimit' => 0 ], $cache ),
+				$this->newHandler( [ 'TestRateLimit' => 0 ], $cache ),
 				$this->newRequest(),
 				[],
 				[],
@@ -276,8 +306,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			new HashConfig( [
 				'McpAllowedOrigins' => [],
-				'McpRateLimit' => 0,
-				'McpRateLimitWindow' => 60,
+				'TestRateLimit' => 0,
+				'TestRateLimitWindow' => 60,
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
@@ -294,7 +324,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
 			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->newConnectionProviderMock(),
-			new HashBagOStuff(),
+			$this->newRateLimiter( 0, 60, new HashBagOStuff() ),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			new RequestAuthenticator(
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
@@ -338,8 +368,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Title\TitleFactory::class ),
 			new HashConfig( [
 				'McpAllowedOrigins' => [],
-				'McpRateLimit' => 0,
-				'McpRateLimitWindow' => 60,
+				'TestRateLimit' => 0,
+				'TestRateLimitWindow' => 60,
 				'McpBearerToken' => '',
 				'McpServiceUsername' => '',
 				'McpVerboseErrors' => false,
@@ -355,7 +385,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 			$this->createMock( \MediaWiki\Page\DeletePageFactory::class ),
 			$this->createMock( \MediaWiki\Page\UndeletePageFactory::class ),
 			$this->createMock( IConnectionProvider::class ),
-			new HashBagOStuff(),
+			$this->newRateLimiter( 0, 60, new HashBagOStuff() ),
 			$this->createMock( \MediaWiki\Page\WikiPageFactory::class ),
 			new RequestAuthenticator(
 				new HashConfig( [ 'McpBearerToken' => '', 'McpServiceUsername' => '' ] ),
@@ -401,7 +431,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
 			$request,
 			[],
 			[],
@@ -432,7 +462,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, $this->newCapturingLogger( $contexts ) ),
 			$request,
 			[],
 			[],
@@ -461,7 +491,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		for ( $i = 0; $i < 2; $i++ ) {
 			$response = $this->executeHandler(
 				$this->newHandler(
-					[ 'McpRateLimit' => 1 ],
+					[ 'TestRateLimit' => 1 ],
 					$cache,
 					$this->newCapturingLogger( $contexts )
 				),
@@ -486,7 +516,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	public function testOmittedLoggerDefaultsWithoutError(): void {
 		// No explicit logger passed — must fall back to LoggerFactory
 		// rather than fatal on a missing required argument.
-		$handler = $this->newHandler( [ 'McpRateLimit' => 0 ] );
+		$handler = $this->newHandler( [ 'TestRateLimit' => 0 ] );
 		$response = $this->executeHandler(
 			$handler,
 			$this->newRequest(),
@@ -508,8 +538,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$config = new HashConfig( [
 			'McpAllowedOrigins' => [],
-			'McpRateLimit' => 0,
-			'McpRateLimitWindow' => 60,
+			'TestRateLimit' => 0,
+			'TestRateLimitWindow' => 60,
 			'McpBearerToken' => 'secret-token',
 			'McpServiceUsername' => 'McpBot',
 		] );
@@ -546,8 +576,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	public function testInvalidBearerTokenIsRejectedWith401(): void {
 		$config = new HashConfig( [
 			'McpAllowedOrigins' => [],
-			'McpRateLimit' => 0,
-			'McpRateLimitWindow' => 60,
+			'TestRateLimit' => 0,
+			'TestRateLimitWindow' => 60,
 			'McpBearerToken' => 'secret-token',
 			'McpServiceUsername' => 'McpBot',
 		] );
@@ -594,7 +624,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => false ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => false ] ),
 			$request,
 			[],
 			[],
@@ -619,7 +649,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => true ] ),
 			$request,
 			[],
 			[],
@@ -640,11 +670,11 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$cache = new HashBagOStuff();
 		$session = $this->newSessionFromIp( '10.0.3.3' );
 		$authority = new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [] );
-		$handler = $this->newHandler( [ 'McpRateLimit' => 1, 'McpVerboseErrors' => true ], $cache );
+		$handler = $this->newHandler( [ 'TestRateLimit' => 1, 'McpVerboseErrors' => true ], $cache );
 
 		$this->executeHandler( $handler, $this->newRequest(), [], [], [], [], $authority, $session );
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 1, 'McpVerboseErrors' => true ], $cache ),
+			$this->newHandler( [ 'TestRateLimit' => 1, 'McpVerboseErrors' => true ], $cache ),
 			$this->newRequest(),
 			[],
 			[],
@@ -656,7 +686,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame(
-			'Too many requests (#2) Rate limit exceeded: 1 requests per 60s for this IP.',
+			'Too many requests (#2) Rate limit exceeded for this IP. See $wgRateLimits[\'mcp\'].',
 			$body['message']
 		);
 	}
@@ -669,7 +699,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => true ] ),
 			$oversizedRequest,
 			[],
 			[],
@@ -689,8 +719,8 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	public function testAuthenticationFailedMessageIsRouteAgnosticAndVerboseAddsReason(): void {
 		$config = new HashConfig( [
 			'McpAllowedOrigins' => [],
-			'McpRateLimit' => 0,
-			'McpRateLimitWindow' => 60,
+			'TestRateLimit' => 0,
+			'TestRateLimitWindow' => 60,
 			'McpBearerToken' => 'secret-token',
 			'McpServiceUsername' => 'McpBot',
 			'McpVerboseErrors' => true,
@@ -743,7 +773,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => false ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => false ] ),
 			$request,
 			[],
 			[],
@@ -766,7 +796,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => true ] ),
 			$request,
 			[],
 			[],
@@ -788,7 +818,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpVerboseErrors' => true ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpVerboseErrors' => true ] ),
 			$request,
 			[],
 			[],
@@ -806,7 +836,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$realUser = new SimpleAuthority( new UserIdentityValue( 5, 'RealOAuthUser' ), [ 'read' ] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, null, null, true ),
 			$this->newRequest(),
 			[],
 			[],
@@ -825,7 +855,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$response = $this->executeHandler(
 			$this->newHandler(
 				[
-					'McpRateLimit' => 0,
+					'TestRateLimit' => 0,
 					'McpVerboseErrors' => true,
 					'CanonicalServer' => 'https://wiki.example',
 					'ScriptPath' => '',
@@ -865,7 +895,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$anonymous = new SimpleAuthority( new UserIdentityValue( 0, '127.0.0.1' ), [] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, true ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, null, null, true ),
 			$this->newRequest(),
 			[],
 			[],
@@ -882,7 +912,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		// oauthExtensionLoaded explicitly false, and no bearer token
 		// configured — must behave exactly like today's Route A.
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, false ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, null, null, false ),
 			$this->newRequest(),
 			[],
 			[],
@@ -903,7 +933,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, null, false, '7.8.9' ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, null, null, false, '7.8.9' ),
 			$request,
 			[],
 			[],
@@ -926,7 +956,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0, 'McpEditSummarySignature' => 'via Claude' ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0, 'McpEditSummarySignature' => 'via Claude' ] ),
 			$request,
 			[],
 			[],
@@ -960,7 +990,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
 			$request,
 			[],
 			[],
@@ -996,7 +1026,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
 			$request,
 			[],
 			[],
@@ -1028,7 +1058,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$readOnlyResponse = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
 			$readOnlyRequest,
 			[],
 			[],
@@ -1080,7 +1110,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ], null, null, $requestAuthenticator ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ], null, null, $requestAuthenticator ),
 			$request,
 			[],
 			[],
@@ -1102,7 +1132,7 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		] );
 
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'McpRateLimit' => 0 ] ),
+			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
 			$request,
 			[],
 			[],
@@ -1133,5 +1163,100 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertFalse( $byName['upload-file']['destructiveHint'] );
 		$this->assertTrue( $byName['upload-file-from-url']['openWorldHint'] );
 		$this->assertFalse( $byName['get-page']['openWorldHint'] );
+	}
+
+	private function newRpcRequest( string $method, ?string $authorization = null ): RequestData {
+		$headers = [ 'Content-Type' => 'application/json' ];
+		if ( $authorization !== null ) {
+			$headers['Authorization'] = $authorization;
+		}
+		return new RequestData( [
+			'method' => 'POST',
+			'headers' => $headers,
+			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => $method, 'id' => 1 ] ),
+		] );
+	}
+
+	private function newFixtureRegistry(): ToolRegistry {
+		$tool = $this->createMock( Tool::class );
+		$tool->method( 'getName' )->willReturn( 'fixture-tool' );
+		$tool->method( 'getDescription' )->willReturn( 'Fixture.' );
+		$tool->method( 'getInputSchema' )->willReturn( [ 'type' => 'object' ] );
+		$registry = new ToolRegistry();
+		$registry->register( $tool );
+		return $registry;
+	}
+
+	private function executeWithHooks( string $method, array $hooks, string $ip, ?string $authorization = null ) {
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
+			$this->newRpcRequest( $method, $authorization ),
+			[],
+			$hooks,
+			[],
+			[],
+			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [ 'read' ] ),
+			$this->newSessionFromIp( $ip )
+		);
+		return [ $response->getStatusCode(), json_decode( (string)$response->getBody(), true ) ];
+	}
+
+	public function testIsolatedToolsHookCanDeny(): void {
+		$seen = [];
+		[ $status ] = $this->executeWithHooks( 'tools/list', [
+			'McpResolveIsolatedTools' => static function ( $authorization, &$tools ) use ( &$seen ) {
+				$seen[] = $authorization;
+				return false;
+			},
+		], '10.0.9.1', 'Bearer abc' );
+		$this->assertSame( 401, $status );
+		$this->assertSame( [ 'Bearer abc' ], $seen );
+	}
+
+	public function testIsolatedToolsHookServesToolsOnly(): void {
+		$registry = $this->newFixtureRegistry();
+		$hooks = [
+			'McpResolveIsolatedTools' => static function ( $authorization, &$tools ) use ( $registry ) {
+				$tools = $registry;
+				return true;
+			},
+			'McpAuthorizeRequest' => static function () {
+				throw new LogicException( 'Isolated requests skip authorization' );
+			},
+		];
+		[ $status, $body ] = $this->executeWithHooks( 'tools/list', $hooks, '10.0.9.2' );
+		$this->assertSame( 200, $status );
+		$this->assertSame( [ 'fixture-tool' ], array_column( $body['result']['tools'], 'name' ) );
+
+		[ , $body ] = $this->executeWithHooks( 'resources/list', $hooks, '10.0.9.2' );
+		$this->assertSame( -32601, $body['error']['code'] );
+		[ , $body ] = $this->executeWithHooks( 'initialize', $hooks, '10.0.9.2' );
+		$this->assertSame( [ 'tools' ], array_keys( $body['result']['capabilities'] ) );
+	}
+
+	public function testAuthorizeHookCanDenyOrRestrict(): void {
+		[ $status ] = $this->executeWithHooks( 'tools/list', [
+			'McpAuthorizeRequest' => static fn () => false,
+		], '10.0.9.3' );
+		$this->assertSame( 403, $status );
+
+		$registry = $this->newFixtureRegistry();
+		[ , $body ] = $this->executeWithHooks( 'tools/list', [
+			'McpAuthorizeRequest' => static function ( $authority, &$tools ) use ( $registry ) {
+				$tools = $registry;
+				return true;
+			},
+		], '10.0.9.3' );
+		$this->assertSame( [ 'fixture-tool' ], array_column( $body['result']['tools'], 'name' ) );
+	}
+
+	public function testRegisterToolsHookReplacesTheRegistry(): void {
+		$registry = $this->newFixtureRegistry();
+		[ , $body ] = $this->executeWithHooks( 'tools/list', [
+			'McpRegisterTools' => static function ( &$tools ) use ( $registry ) {
+				$tools = $registry;
+			},
+		], '10.0.9.4' );
+		$this->assertSame( [ 'fixture-tool' ], array_column( $body['result']['tools'], 'name' ) );
 	}
 }

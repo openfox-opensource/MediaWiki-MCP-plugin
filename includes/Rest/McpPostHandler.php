@@ -8,6 +8,7 @@ use Config;
 use MediaWiki\Cache\BacklinkCacheFactory;
 use MediaWiki\Extension\Mcp\Auth\AuthenticationOutcome;
 use MediaWiki\Extension\Mcp\Auth\RequestAuthenticator;
+use MediaWiki\Extension\Mcp\Hooks\HookRunner;
 use MediaWiki\Extension\Mcp\Prompts\PromptRegistry;
 use MediaWiki\Extension\Mcp\Prompts\ResearchTopicPrompt;
 use MediaWiki\Extension\Mcp\Prompts\SummarizePagePrompt;
@@ -51,6 +52,8 @@ use MediaWiki\Page\MovePageFactory;
 use MediaWiki\Page\UndeletePageFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserFactory;
+use MediaWiki\Permissions\RateLimiter;
+use MediaWiki\Permissions\RateLimitSubject;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\HttpException;
@@ -60,10 +63,10 @@ use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Search\TitleMatcher;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\TitleFactory;
+use MediaWiki\User\UserIdentityValue;
 use Psr\Log\LoggerInterface;
 use RepoGroup;
 use SearchEngineFactory;
-use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 
 /**
@@ -76,6 +79,9 @@ use Wikimedia\Rdbms\IConnectionProvider;
 final class McpPostHandler extends Handler {
 	public const ISOLATED_TOOLS_HOOK = 'McpResolveIsolatedTools';
 	public const AUTHORIZATION_HOOK = 'McpAuthorizeRequest';
+
+	/** The $wgRateLimits action for MCP requests. */
+	public const RATE_LIMIT_ACTION = 'mcp';
 
 	/** Safety cap on request bodies, well under the host's post_max_size. */
 	private const MAX_BODY_BYTES = 262144;
@@ -92,7 +98,7 @@ final class McpPostHandler extends Handler {
 	private DeletePageFactory $deletePageFactory;
 	private UndeletePageFactory $undeletePageFactory;
 	private IConnectionProvider $connectionProvider;
-	private BagOStuff $rateLimitCache;
+	private RateLimiter $rateLimiter;
 	private WikiPageFactory $wikiPageFactory;
 	private RequestAuthenticator $requestAuthenticator;
 	private TitleMatcher $titleMatcher;
@@ -114,7 +120,7 @@ final class McpPostHandler extends Handler {
 		DeletePageFactory $deletePageFactory,
 		UndeletePageFactory $undeletePageFactory,
 		IConnectionProvider $connectionProvider,
-		BagOStuff $rateLimitCache,
+		RateLimiter $rateLimiter,
 		WikiPageFactory $wikiPageFactory,
 		RequestAuthenticator $requestAuthenticator,
 		TitleMatcher $titleMatcher,
@@ -134,7 +140,7 @@ final class McpPostHandler extends Handler {
 		$this->deletePageFactory = $deletePageFactory;
 		$this->undeletePageFactory = $undeletePageFactory;
 		$this->connectionProvider = $connectionProvider;
-		$this->rateLimitCache = $rateLimitCache;
+		$this->rateLimiter = $rateLimiter;
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->requestAuthenticator = $requestAuthenticator;
 		$this->titleMatcher = $titleMatcher;
@@ -165,6 +171,11 @@ final class McpPostHandler extends Handler {
 		return null;
 	}
 
+	/**
+	 * Handles one JSON-RPC request: origin, rate limit, authentication, then dispatch.
+	 *
+	 * @return Response
+	 */
 	public function execute() {
 		$startTime = microtime( true );
 
@@ -190,8 +201,7 @@ final class McpPostHandler extends Handler {
 				429,
 				'Too many requests',
 				VerboseErrorReason::RATE_LIMITED,
-				'Rate limit exceeded: ' . $this->config->get( 'McpRateLimit' )
-					. ' requests per ' . $this->config->get( 'McpRateLimitWindow' ) . 's for this IP.'
+				'Rate limit exceeded for this IP. See $wgRateLimits[\'' . self::RATE_LIMIT_ACTION . '\'].'
 			);
 		}
 
@@ -257,7 +267,7 @@ final class McpPostHandler extends Handler {
 		$header = $this->getRequest()->getHeaderLine( 'Authorization' );
 		$bearerHeader = $header === '' ? null : $header;
 		$isolated = null;
-		if ( !$this->getHookContainer()->run( self::ISOLATED_TOOLS_HOOK, [ $bearerHeader, &$isolated ] ) ) {
+		if ( $this->getMcpHookRunner()->onMcpResolveIsolatedTools( $bearerHeader, $isolated ) === false ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			$response = $this->httpErrorResponse( 401, 'Authentication failed.' );
 			$response->setHeader( 'WWW-Authenticate', 'Bearer realm="mcp"' );
@@ -290,7 +300,7 @@ final class McpPostHandler extends Handler {
 				return $response;
 			}
 			$authority = $outcome->getAuthority();
-			if ( !$this->getHookContainer()->run( self::AUTHORIZATION_HOOK, [ $authority, &$isolated ] ) ) {
+			if ( $this->getMcpHookRunner()->onMcpAuthorizeRequest( $authority, $isolated ) === false ) {
 				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 				return $this->httpErrorResponse( 403, 'Access denied.' );
 			}
@@ -449,20 +459,24 @@ final class McpPostHandler extends Handler {
 		return AuthenticationOutcome::success( $authority, $isOAuthSession );
 	}
 
+	private function getMcpHookRunner(): HookRunner {
+		return new HookRunner( $this->getHookContainer() );
+	}
+
 	private function isAllowedOrigin( string $origin ): bool {
 		$allowlist = $this->config->get( 'McpAllowedOrigins' );
 		return is_array( $allowlist ) && in_array( $origin, $allowlist, true );
 	}
 
+	/**
+	 * Core rate limiting, before authentication, so the subject is the client IP.
+	 * Configure with $wgRateLimits['mcp'], for example 'ip-all' => [ 60, 60 ].
+	 */
 	private function isRateLimited( string $ip ): bool {
-		$max = $this->config->get( 'McpRateLimit' );
-		if ( $max <= 0 ) {
-			return false;
-		}
-		$window = $this->config->get( 'McpRateLimitWindow' );
-		$key = $this->rateLimitCache->makeKey( 'mcp-ratelimit', $ip );
-		$count = $this->rateLimitCache->incrWithInit( $key, $window, 1, 1 );
-		return $count !== false && $count > $max;
+		return $this->rateLimiter->limit(
+			new RateLimitSubject( new UserIdentityValue( 0, $ip ), $ip, [] ),
+			self::RATE_LIMIT_ACTION
+		);
 	}
 
 	private function buildToolRegistry(): ToolRegistry {
@@ -520,7 +534,7 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
-		$this->getHookContainer()->run( 'McpRegisterTools', [ &$registry ], [ 'abortable' => false ] );
+		$this->getMcpHookRunner()->onMcpRegisterTools( $registry );
 		return $registry;
 	}
 

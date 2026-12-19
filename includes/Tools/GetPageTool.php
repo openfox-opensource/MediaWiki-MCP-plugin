@@ -124,7 +124,8 @@ final class GetPageTool implements Tool {
 
 		$truncated = strlen( $text ) > $maxBytes;
 		if ( $truncated ) {
-			$text = substr( $text, 0, $maxBytes );
+			// Cut on a UTF-8 character boundary.
+			$text = mb_strcut( $text, 0, $maxBytes, 'UTF-8' );
 		}
 
 		$header = $title->getPrefixedText() . ' (revision ' . $revision->getId() . ")\n\n";

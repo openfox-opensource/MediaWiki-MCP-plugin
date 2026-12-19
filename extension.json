@@ -55,7 +55,7 @@
 				"DeletePageFactory",
 				"UndeletePageFactory",
 				"ConnectionProvider",
-				"MainObjectStash",
+				"RateLimiter",
 				"WikiPageFactory",
 				"Mcp.RequestAuthenticator",
 				"TitleMatcher"
@@ -82,14 +82,6 @@
 		"McpAllowedOrigins": {
 			"value": [],
 			"description": "Origins allowed to send a present Origin header to the MCP endpoint. Requests with no Origin header (the normal server-to-server case) are always allowed; a present Origin not in this list is rejected with 403."
-		},
-		"McpRateLimit": {
-			"value": 60,
-			"description": "Maximum MCP requests allowed per McpRateLimitWindow seconds, per client IP. Set to 0 to disable rate limiting."
-		},
-		"McpRateLimitWindow": {
-			"value": 60,
-			"description": "Time window, in seconds, over which McpRateLimit is enforced."
 		},
 		"McpBearerToken": {
 			"value": "",
@@ -118,6 +110,14 @@
 		"McpResourceFilters": {
 			"value": [ "MCP Resource" ],
 			"description": "Controls which pages resources/list exposes for browsing/discovery (resources/read is unaffected — a direct URI read still serves any page the requesting user can read, filter or not). Each entry is one of: \"**\" (every readable page, any namespace), \"*\" (every page in a content namespace), \"NamespaceName:*\" (every page in that specific namespace), or any other string (a tag name — pages carrying {{#mcpresource:TagName}} with a matching name). A page qualifies if it matches any entry."
+		}
+	},
+	"RateLimits": {
+		"mcp": {
+			"ip-all": [
+				60,
+				60
+			]
 		}
 	},
 	"manifest_version": 2

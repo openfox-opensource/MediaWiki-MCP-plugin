@@ -138,8 +138,7 @@ require secrets. Set any of these in `LocalSettings.php` after
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `$wgMcpAllowedOrigins` | `[]` | Origins allowed to send a *present* `Origin` header to the MCP endpoint. Requests with no `Origin` header (the normal server-to-server case) are always allowed; a present `Origin` not in this list is rejected with `403`. |
-| `$wgMcpRateLimit` | `60` | Maximum MCP requests allowed per `$wgMcpRateLimitWindow` seconds, per client IP. Set to `0` to disable rate limiting. |
-| `$wgMcpRateLimitWindow` | `60` | Time window, in seconds, over which `$wgMcpRateLimit` is enforced. |
+| `$wgRateLimits['mcp']` | `[ 'ip-all' => [ 60, 60 ] ]` | Core rate limit for MCP requests, per client IP, checked before authentication. Raise it with `$wgRateLimits['mcp']['ip-all'] = [ 600, 60 ];`. Trusted addresses can go in `$wgRateLimitsExcludedIPs`. Replaces the former `$wgMcpRateLimit` and `$wgMcpRateLimitWindow`. |
 | `$wgMcpBearerToken` | `""` (disabled) | Shared-secret bearer token for Route B authentication. When set, requests carrying `Authorization: Bearer <token>` matching this value are attributed to `$wgMcpServiceUsername` and may call write tools (`create-page`, `update-page`, `move-page`, `delete-page`, `undelete-page`). Requests without this header stay anonymous and read-only, unaffected. Never commit a real value — set it in `LocalSettings.php`. When `Extension:OAuth` is loaded, this setting is inert: Route C (OAuth) is used automatically instead, since the two schemes cannot share the `Authorization: Bearer` header — see the Route B/Route C explanation in `PLAN.md` §5. |
 | `$wgMcpServiceUsername` | `""` | Wiki username that authenticated bearer requests act as. Must name an existing registered account. Required for `$wgMcpBearerToken` to have any effect. |
 | `$wgMcpVerboseErrors` | `false` | When `true`, every rejection (origin, rate limit, body size, authentication failure, malformed request) includes a stable numbered reason and detail in its error message — see `PLAN.md` §5 and the Route C design spec for the full taxonomy. **Off by default and meant to stay off in production** — these are error responses on a public endpoint, and verbose detail can reveal infrastructure information (rate-limit thresholds, exact configuration problems) to any caller, including anonymous or malicious ones. Enable only for controlled debugging. |
@@ -152,14 +151,20 @@ No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. See [`PLAN.md`](PLAN.md#5-authentication-strategy) for why
 Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
-## Extension hook
+## Extension hooks
+
+Each hook has an interface in `MediaWiki\Extension\Mcp\Hooks`
+(`McpResolveIsolatedToolsHook`, `McpAuthorizeRequestHook`, `McpRegisterToolsHook`).
+Implement them from a `HookHandlers` entry in extension.json.
 
 `McpResolveIsolatedTools( ?string $authorization, ?ToolRegistry &$tools )`
 runs before built-in authentication. Leave the registry null for normal
 dispatch. Returning false denies the request. Assigning a registry selects
 an isolated tools-only endpoint and replaces built-in authentication and
 McpAuthorizeRequest for that request. The extension must authenticate clients
-and enforce its own access policy. Never log the Authorization value.
+and enforce its own access policy. Isolated tools receive the ambient session
+Authority and must not rely on it. Keep them read-only. Never log the
+Authorization value.
 
 `McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` and
 a nullable tool registry by reference. Assign a registry to limit authenticated

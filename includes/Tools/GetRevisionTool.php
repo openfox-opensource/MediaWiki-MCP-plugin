@@ -71,7 +71,8 @@ final class GetRevisionTool implements Tool {
 
 		$truncated = strlen( $text ) > self::MAX_BYTES;
 		if ( $truncated ) {
-			$text = substr( $text, 0, self::MAX_BYTES );
+			// Cut on a UTF-8 character boundary.
+			$text = mb_strcut( $text, 0, self::MAX_BYTES, 'UTF-8' );
 		}
 
 		$header = $title->getPrefixedText()
