@@ -23,13 +23,13 @@ class HookRunner implements
 	}
 
 	/** @inheritDoc */
-	public function onMcpAuthorizeRequest( Authority $authority, ?ToolRegistry &$tools ) {
-		return $this->hookContainer->run( 'McpAuthorizeRequest', [ $authority, &$tools ] );
+	public function onMcpAuthorizeRequest( Authority $authority, ?ToolRegistry &$tools, ToolRegistry $registry ) {
+		return $this->hookContainer->run( 'McpAuthorizeRequest', [ $authority, &$tools, $registry ] );
 	}
 
 	/** @inheritDoc */
-	public function onMcpRegisterTools( ToolRegistry &$registry ): void {
-		$this->hookContainer->run( 'McpRegisterTools', [ &$registry ], [ 'abortable' => false ] );
+	public function onMcpRegisterTools( ToolRegistry &$registry, Authority $authority ): void {
+		$this->hookContainer->run( 'McpRegisterTools', [ &$registry, $authority ], [ 'abortable' => false ] );
 	}
 
 	/** @inheritDoc */

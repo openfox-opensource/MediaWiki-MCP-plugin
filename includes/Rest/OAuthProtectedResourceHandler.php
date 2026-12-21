@@ -5,6 +5,7 @@ declare( strict_types = 1 );
 namespace MediaWiki\Extension\Mcp\Rest;
 
 use Config;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\Response;
 
@@ -24,9 +25,12 @@ use MediaWiki\Rest\Response;
 final class OAuthProtectedResourceHandler extends Handler {
 
 	private Config $config;
+	private bool $oauthExtensionLoaded;
 
-	public function __construct( Config $config ) {
+	public function __construct( Config $config, ?bool $oauthExtensionLoaded = null ) {
 		$this->config = $config;
+		$this->oauthExtensionLoaded = $oauthExtensionLoaded
+			?? ExtensionRegistry::getInstance()->isLoaded( 'OAuth' );
 	}
 
 	public function needsReadAccess(): bool {
@@ -39,6 +43,10 @@ final class OAuthProtectedResourceHandler extends Handler {
 	 * @return Response
 	 */
 	public function execute() {
+		if ( !$this->oauthExtensionLoaded ) {
+			// Advertise no authorization server that does not exist.
+			return $this->getResponseFactory()->createHttpError( 404, [ 'message' => 'OAuth is not enabled.' ] );
+		}
 		return $this->getResponseFactory()->createJson(
 			OAuthDiscoveryDocuments::protectedResource( $this->config )
 		);

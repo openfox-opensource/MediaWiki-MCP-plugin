@@ -39,6 +39,9 @@ final class SchemaHooks implements LoadExtensionSchemaUpdatesHook {
 		global $IP;
 
 		$config = MediaWikiServices::getInstance()->getMainConfig();
+		if ( !$config->get( 'McpWriteDiscoveryFiles' ) ) {
+			return true;
+		}
 		$siteRoot = self::siteRootFromInstallPath( $IP, (string)$config->get( 'ScriptPath' ) );
 
 		$failures = self::writeDocuments( "$siteRoot/.well-known", [

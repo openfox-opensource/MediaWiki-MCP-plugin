@@ -37,6 +37,7 @@ final class OAuthDiscoveryDocuments {
 			'issuer' => $server,
 			'authorization_endpoint' => $server . $restPath . '/oauth2/authorize',
 			'token_endpoint' => $server . $restPath . '/oauth2/access_token',
+			'token_endpoint_auth_methods_supported' => [ 'client_secret_post', 'client_secret_basic', 'none' ],
 			'code_challenge_methods_supported' => [ 'S256' ],
 			'response_types_supported' => [ 'code' ],
 			'grant_types_supported' => [ 'authorization_code', 'refresh_token' ],

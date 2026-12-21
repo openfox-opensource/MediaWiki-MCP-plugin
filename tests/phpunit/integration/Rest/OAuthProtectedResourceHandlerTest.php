@@ -18,7 +18,7 @@ class OAuthProtectedResourceHandlerTest extends MediaWikiIntegrationTestCase {
 
 	public function testReturnsResourceAndAuthorizationServers(): void {
 		$config = $this->getServiceContainer()->getMainConfig();
-		$handler = new OAuthProtectedResourceHandler( $config );
+		$handler = new OAuthProtectedResourceHandler( $config, true );
 
 		$response = $this->executeHandler( $handler, new RequestData( [ 'method' => 'GET' ] ) );
 
@@ -30,5 +30,13 @@ class OAuthProtectedResourceHandlerTest extends MediaWikiIntegrationTestCase {
 
 		$this->assertSame( $server . $restPath . '/mcp/v0', $body['resource'] );
 		$this->assertSame( [ $server ], $body['authorization_servers'] );
+	}
+
+	public function testNotFoundWithoutOAuth(): void {
+		$handler = new OAuthProtectedResourceHandler( $this->getServiceContainer()->getMainConfig(), false );
+
+		$response = $this->executeHandler( $handler, new RequestData( [ 'method' => 'GET' ] ) );
+
+		$this->assertSame( 404, $response->getStatusCode(), 'no authorization server is advertised' );
 	}
 }

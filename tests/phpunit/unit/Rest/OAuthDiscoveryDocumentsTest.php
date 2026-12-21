@@ -36,6 +36,7 @@ class OAuthDiscoveryDocumentsTest extends MediaWikiUnitTestCase {
 				'issuer' => 'https://wiki.example',
 				'authorization_endpoint' => 'https://wiki.example/rest.php/oauth2/authorize',
 				'token_endpoint' => 'https://wiki.example/rest.php/oauth2/access_token',
+				'token_endpoint_auth_methods_supported' => [ 'client_secret_post', 'client_secret_basic', 'none' ],
 				'code_challenge_methods_supported' => [ 'S256' ],
 				'response_types_supported' => [ 'code' ],
 				'grant_types_supported' => [ 'authorization_code', 'refresh_token' ],

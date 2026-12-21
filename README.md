@@ -151,6 +151,9 @@ No `LocalSettings.php` fragments, tokens, or OAuth client secrets belong in
 this repository. See [`PLAN.md`](PLAN.md#5-authentication-strategy) for why
 Route B and Route C (via `Extension:OAuth`) can't coexist on the same wiki.
 
+Set `$wgMcpWriteDiscoveryFiles = false;` to skip static discovery files during
+updates when another component serves metadata at the site root.
+
 ## Extension hooks
 
 Each hook has an interface in `MediaWiki\Extension\Mcp\Hooks`
@@ -166,17 +169,21 @@ and enforce its own access policy. Isolated tools receive the ambient session
 Authority and must not rely on it. Keep them read-only. Never log the
 Authorization value.
 
-`McpAuthorizeRequest` receives the resolved `MediaWiki\Permissions\Authority` and
-a nullable tool registry by reference. Assign a registry to limit authenticated
-requests to those tools and disable other capabilities. Return false to deny
-the entire request with HTTP 403, including
-resource and prompt methods. Without handlers, authorization is unchanged.
+`McpAuthorizeRequest( Authority $authority, ?ToolRegistry &$tools, ToolRegistry $registry )`
+runs after McpRegisterTools. `$registry` holds the tools the request would
+otherwise get. Assign a registry to `$tools` to limit the request to those
+tools and disable other capabilities; it may reuse tools from `$registry`.
+Return false to deny the entire request, including resource and prompt methods:
+an anonymous caller gets HTTP 401 with `WWW-Authenticate` (naming the OAuth
+metadata when Extension:OAuth is loaded), so MCP clients can log in; a
+logged-in caller gets 403. Without handlers, authorization is unchanged.
 
 `McpRegisterTools` runs after the built-in tools are registered and before
-dispatch. Both `tools/list` and `tools/call` use the resulting registry.
+dispatch, for every request that is not isolated. Both `tools/list` and
+`tools/call` use the resulting registry. It also receives the caller's Authority.
 
 Register a handler with the signature
-`onMcpRegisterTools( \MediaWiki\Extension\Mcp\Tools\ToolRegistry &$registry ): void`.
+`onMcpRegisterTools( ToolRegistry &$registry, Authority $authority ): void`.
 Call `$registry->register( $tool )` to add a tool. Registering an existing name
 replaces that tool. To filter tools, assign a new registry to `$registry`
 containing the tools you want to keep. The hook is non-abortable.

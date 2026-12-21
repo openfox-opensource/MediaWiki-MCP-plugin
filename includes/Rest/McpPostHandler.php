@@ -52,6 +52,7 @@ use MediaWiki\Page\MovePageFactory;
 use MediaWiki\Page\UndeletePageFactory;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserFactory;
+use MediaWiki\Permissions\Authority;
 use MediaWiki\Permissions\RateLimiter;
 use MediaWiki\Permissions\RateLimitSubject;
 use MediaWiki\Registration\ExtensionRegistry;
@@ -267,6 +268,7 @@ final class McpPostHandler extends Handler {
 		$header = $this->getRequest()->getHeaderLine( 'Authorization' );
 		$bearerHeader = $header === '' ? null : $header;
 		$isolated = null;
+		$tools = null;
 		if ( $this->getMcpHookRunner()->onMcpResolveIsolatedTools( $bearerHeader, $isolated ) === false ) {
 			$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
 			$response = $this->httpErrorResponse( 401, 'Authentication failed.' );
@@ -278,38 +280,32 @@ final class McpPostHandler extends Handler {
 			$isExplicitlyAuthenticated = false;
 		} else {
 			$outcome = $this->oauthExtensionLoaded
-				? $this->resolveOAuthAuthority()
+				? $this->resolveOAuthAuthority( $bearerHeader )
 				: $this->requestAuthenticator->authenticate( $bearerHeader, $this->getAuthority() );
 			if ( $outcome->getAuthority() === null ) {
 				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-				$response = $this->httpErrorResponse(
-					401,
+				return $this->authenticationRequiredResponse(
 					'Authentication failed.',
 					$outcome->getFailureReason(),
 					$outcome->getFailureDetail()
 				);
-				$wwwAuthenticate = 'Bearer realm="mcp"';
-				if ( $this->oauthExtensionLoaded ) {
-					$server = $this->config->get( 'CanonicalServer' );
-					$restPath = $this->config->get( 'RestPath' );
-					$wwwAuthenticate .= ', resource_metadata="'
-						. $server . $restPath . '/.well-known/oauth-protected-resource'
-						. '"';
-				}
-				$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
-				return $response;
 			}
 			$authority = $outcome->getAuthority();
-			if ( $this->getMcpHookRunner()->onMcpAuthorizeRequest( $authority, $isolated ) === false ) {
+			$tools = $this->buildToolRegistry( $authority );
+			if ( $this->getMcpHookRunner()->onMcpAuthorizeRequest( $authority, $isolated, $tools ) === false ) {
 				$this->logRequest( $method, $toolName, null, $clientIp, $startTime );
-				return $this->httpErrorResponse( 403, 'Access denied.' );
+				// An anonymous caller may be allowed after logging in, so point
+				// MCP clients at authentication rather than refusing outright.
+				return $authority->isRegistered()
+					? $this->httpErrorResponse( 403, 'Access denied.' )
+					: $this->authenticationRequiredResponse( 'Authentication required.' );
 			}
 			$isExplicitlyAuthenticated = $outcome->isExplicitlyAuthenticated();
 		}
 
 		try {
 			$dispatcher = new Dispatcher(
-				$isolated ?? $this->buildToolRegistry(),
+				$isolated ?? $tools,
 				$this->buildResourceRegistry(),
 				$this->buildSkillRegistry(),
 				$this->buildPromptRegistry(),
@@ -442,14 +438,17 @@ final class McpPostHandler extends Handler {
 	 * degrade to an anonymous read-only session, matching Route B's
 	 * existing behaviour for a bad token.
 	 */
-	private function resolveOAuthAuthority(): AuthenticationOutcome {
+	private function resolveOAuthAuthority( ?string $authorization ): AuthenticationOutcome {
 		$authority = $this->getAuthority();
 		$provider = $this->getSession()->getProvider();
 
 		$isOAuthSession = class_exists( '\MediaWiki\Extension\OAuth\SessionProvider' )
 			&& $provider instanceof \MediaWiki\Extension\OAuth\SessionProvider;
 
-		if ( $isOAuthSession && !$authority->isRegistered() ) {
+		// A rejected bearer credential must never fall back to a browser session
+		// or to public access when the OAuth provider declines the request.
+		$hasBearer = $authorization !== null && preg_match( '/^\s*Bearer\b/i', $authorization );
+		if ( ( $hasBearer && !$isOAuthSession ) || ( $isOAuthSession && !$authority->isRegistered() ) ) {
 			return AuthenticationOutcome::failure(
 				VerboseErrorReason::ROUTE_C_OAUTH_TOKEN_INVALID,
 				'OAuth token invalid, expired, or unrecognized.'
@@ -457,6 +456,26 @@ final class McpPostHandler extends Handler {
 		}
 
 		return AuthenticationOutcome::success( $authority, $isOAuthSession );
+	}
+
+	/**
+	 * A 401 that tells MCP clients how to authenticate. With Extension:OAuth
+	 * it names the protected-resource metadata, which starts the OAuth flow.
+	 */
+	private function authenticationRequiredResponse(
+		string $message,
+		?int $reasonCode = null,
+		?string $detail = null
+	): Response {
+		$response = $this->httpErrorResponse( 401, $message, $reasonCode, $detail );
+		$wwwAuthenticate = 'Bearer realm="mcp"';
+		if ( $this->oauthExtensionLoaded ) {
+			$wwwAuthenticate .= ', resource_metadata="'
+				. $this->config->get( 'CanonicalServer' ) . $this->config->get( 'RestPath' )
+				. '/.well-known/oauth-protected-resource"';
+		}
+		$response->setHeader( 'WWW-Authenticate', $wwwAuthenticate );
+		return $response;
 	}
 
 	private function getMcpHookRunner(): HookRunner {
@@ -479,7 +498,7 @@ final class McpPostHandler extends Handler {
 		);
 	}
 
-	private function buildToolRegistry(): ToolRegistry {
+	private function buildToolRegistry( Authority $authority ): ToolRegistry {
 		$registry = new ToolRegistry();
 		$editSummarySignature = new EditSummarySignature(
 			(string)$this->config->get( 'McpEditSummarySignature' )
@@ -534,7 +553,7 @@ final class McpPostHandler extends Handler {
 		$registry->register(
 			new UndeletePageTool( $this->titleFactory, $this->undeletePageFactory, $editSummarySignature )
 		);
-		$this->getMcpHookRunner()->onMcpRegisterTools( $registry );
+		$this->getMcpHookRunner()->onMcpRegisterTools( $registry, $authority );
 		return $registry;
 	}
 

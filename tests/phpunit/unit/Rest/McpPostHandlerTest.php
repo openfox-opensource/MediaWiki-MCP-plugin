@@ -142,10 +142,10 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		return $logger;
 	}
 
-	private function newRequest(): RequestData {
+	private function newRequest( array $headers = [] ): RequestData {
 		return new RequestData( [
 			'method' => 'POST',
-			'headers' => [ 'Content-Type' => 'application/json' ],
+			'headers' => $headers + [ 'Content-Type' => 'application/json' ],
 			'bodyContents' => json_encode( [ 'jsonrpc' => '2.0', 'method' => 'ping', 'id' => 1 ] ),
 		] );
 	}
@@ -908,6 +908,22 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
+	public function testRejectedBearerCannotUseAmbientSession(): void {
+		$response = $this->executeHandler(
+			$this->newHandler( [
+				'TestRateLimit' => 0,
+				'CanonicalServer' => 'https://wiki.example',
+				'RestPath' => '/w/rest.php',
+			], null, null, null, true ),
+			$this->newRequest( [ 'Authorization' => 'Bearer rejected' ] ),
+			[], [], [], [],
+			new SimpleAuthority( new UserIdentityValue( 5, 'BrowserUser' ), [ 'read' ] ),
+			$this->newSessionFromIp( '10.0.4.4' )
+		);
+
+		$this->assertSame( 401, $response->getStatusCode() );
+	}
+
 	public function testOAuthNotLoadedFallsBackToRouteB(): void {
 		// oauthExtensionLoaded explicitly false, and no bearer token
 		// configured — must behave exactly like today's Route A.
@@ -1187,18 +1203,32 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 		return $registry;
 	}
 
-	private function executeWithHooks( string $method, array $hooks, string $ip, ?string $authorization = null ) {
+	private function executeWithHooks(
+		string $method,
+		array $hooks,
+		string $ip,
+		?string $authorization = null,
+		?SimpleAuthority $authority = null,
+		bool $oauthExtensionLoaded = false
+	) {
 		$response = $this->executeHandler(
-			$this->newHandler( [ 'TestRateLimit' => 0 ] ),
+			$this->newHandler(
+				[ 'TestRateLimit' => 0, 'CanonicalServer' => 'https://wiki.example', 'RestPath' => '/w/rest.php' ],
+				null, null, null, $oauthExtensionLoaded
+			),
 			$this->newRpcRequest( $method, $authorization ),
 			[],
 			$hooks,
 			[],
 			[],
-			new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [ 'read' ] ),
+			$authority ?? new SimpleAuthority( new UserIdentityValue( 0, 'Test' ), [ 'read' ] ),
 			$this->newSessionFromIp( $ip )
 		);
-		return [ $response->getStatusCode(), json_decode( (string)$response->getBody(), true ) ];
+		return [
+			$response->getStatusCode(),
+			json_decode( (string)$response->getBody(), true ),
+			$response->getHeaderLine( 'WWW-Authenticate' ),
+		];
 	}
 
 	public function testIsolatedToolsHookCanDeny(): void {
@@ -1235,10 +1265,19 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 	}
 
 	public function testAuthorizeHookCanDenyOrRestrict(): void {
-		[ $status ] = $this->executeWithHooks( 'tools/list', [
-			'McpAuthorizeRequest' => static fn () => false,
-		], '10.0.9.3' );
-		$this->assertSame( 403, $status );
+		$deny = [ 'McpAuthorizeRequest' => static fn () => false ];
+		[ $status, , $header ] = $this->executeWithHooks( 'tools/list', $deny, '10.0.9.3' );
+		$this->assertSame( 401, $status, 'an anonymous caller is asked to authenticate' );
+		$this->assertSame( 'Bearer realm="mcp"', $header );
+
+		[ $status, , $header ] = $this->executeWithHooks( 'tools/list', $deny, '10.0.9.3', null, null, true );
+		$this->assertSame( 401, $status );
+		$this->assertSame( 'Bearer realm="mcp", resource_metadata="https://wiki.example/w/rest.php'
+			. '/.well-known/oauth-protected-resource"', $header, 'starts the OAuth flow' );
+
+		[ $status ] = $this->executeWithHooks( 'tools/list', $deny, '10.0.9.3', null,
+			new SimpleAuthority( new UserIdentityValue( 5, 'Reader' ), [ 'read' ] ) );
+		$this->assertSame( 403, $status, 'a logged-in caller is refused' );
 
 		$registry = $this->newFixtureRegistry();
 		[ , $body ] = $this->executeWithHooks( 'tools/list', [
@@ -1257,6 +1296,24 @@ class McpPostHandlerTest extends MediaWikiUnitTestCase {
 				$tools = $registry;
 			},
 		], '10.0.9.4' );
+		$this->assertSame( [ 'fixture-tool' ], array_column( $body['result']['tools'], 'name' ) );
+	}
+
+	public function testAuthorizeHookSeesTheCallersRegistry(): void {
+		$seen = [];
+		$fixture = $this->newFixtureRegistry()->get( 'fixture-tool' );
+		[ , $body ] = $this->executeWithHooks( 'tools/list', [
+			'McpRegisterTools' => static function ( &$tools, $authority ) use ( &$seen, $fixture ) {
+				$seen[] = $authority->getUser()->getName();
+				$tools->register( $fixture );
+			},
+			'McpAuthorizeRequest' => static function ( $authority, &$tools, $registry ) {
+				$tools = new ToolRegistry();
+				$tools->register( $registry->get( 'fixture-tool' ) );
+				return true;
+			},
+		], '10.0.9.5', null, new SimpleAuthority( new UserIdentityValue( 7, 'Editor' ), [ 'read' ] ) );
+		$this->assertSame( [ 'Editor' ], $seen );
 		$this->assertSame( [ 'fixture-tool' ], array_column( $body['result']['tools'], 'name' ) );
 	}
 }

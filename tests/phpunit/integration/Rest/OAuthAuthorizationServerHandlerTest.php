@@ -18,7 +18,7 @@ class OAuthAuthorizationServerHandlerTest extends MediaWikiIntegrationTestCase {
 
 	public function testReturnsWellFormedAuthorizationServerMetadata(): void {
 		$config = $this->getServiceContainer()->getMainConfig();
-		$handler = new OAuthAuthorizationServerHandler( $config );
+		$handler = new OAuthAuthorizationServerHandler( $config, true );
 
 		$response = $this->executeHandler( $handler, new RequestData( [ 'method' => 'GET' ] ) );
 
@@ -34,5 +34,13 @@ class OAuthAuthorizationServerHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [ 'S256' ], $body['code_challenge_methods_supported'] );
 		$this->assertSame( [ 'code' ], $body['response_types_supported'] );
 		$this->assertSame( [ 'authorization_code', 'refresh_token' ], $body['grant_types_supported'] );
+	}
+
+	public function testNotFoundWithoutOAuth(): void {
+		$handler = new OAuthAuthorizationServerHandler( $this->getServiceContainer()->getMainConfig(), false );
+
+		$response = $this->executeHandler( $handler, new RequestData( [ 'method' => 'GET' ] ) );
+
+		$this->assertSame( 404, $response->getStatusCode(), 'no authorization server is advertised' );
 	}
 }

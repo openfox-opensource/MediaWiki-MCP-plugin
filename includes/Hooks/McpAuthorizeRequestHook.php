@@ -17,10 +17,15 @@ use MediaWiki\Permissions\Authority;
 interface McpAuthorizeRequestHook {
 
 	/**
+	 * Runs after McpRegisterTools.
+	 *
 	 * @param Authority $authority The authenticated caller, possibly anonymous
 	 * @param ToolRegistry|null &$tools Assign a registry to limit the request to
 	 *  those tools. Resources, skills and prompts are then disabled.
-	 * @return bool|void False to deny the whole request with HTTP 403
+	 * @param ToolRegistry $registry The tools this request would get otherwise,
+	 *  to reuse in $tools. Do not modify it.
+	 * @return bool|void False to deny the whole request: HTTP 401 for an
+	 *  anonymous caller, so clients can authenticate, otherwise 403
 	 */
-	public function onMcpAuthorizeRequest( Authority $authority, ?ToolRegistry &$tools );
+	public function onMcpAuthorizeRequest( Authority $authority, ?ToolRegistry &$tools, ToolRegistry $registry );
 }
